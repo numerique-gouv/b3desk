@@ -33,7 +33,8 @@ RUN pybabel compile --directory /opt/bbb-visio/translations
 RUN chmod 755 /opt/bbb-visio/run_webserver.sh
 
 RUN groupadd --system --gid 10001 b3desk && \
-    useradd --system --uid 10001 --gid b3desk --no-create-home --shell /usr/sbin/nologin b3desk
+    useradd --system --uid 10001 --gid b3desk --no-create-home --shell /usr/sbin/nologin b3desk && \
+    install --directory --owner=b3desk --group=b3desk /run/b3desk
 
 WORKDIR /opt/bbb-visio/
 USER b3desk
