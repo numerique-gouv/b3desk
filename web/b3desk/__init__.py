@@ -584,7 +584,4 @@ def create_app(test_config=None, authentication=True):
             sentry_sdk.capture_exception(exc)
         raise
 
-    # ensure the instance folder exists
-    Path(app.instance_path).mkdir(parents=True, exist_ok=True)
-
     return app

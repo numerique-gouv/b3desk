@@ -12,7 +12,7 @@ nextcloud/conf/*
 web/conf/*
 web/logs/*
 web/upload/*
-web/instance/.env
+web/instance/
 
 .pytest_cache/
 .coverage
