@@ -3,4 +3,4 @@
 # DB Migration
 flask db upgrade
 
-gunicorn --config /opt/bbb-visio/gunicorn.conf.py wsgi:app
+exec gunicorn --config /opt/bbb-visio/gunicorn.conf.py wsgi:app

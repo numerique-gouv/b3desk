@@ -24,6 +24,7 @@ services:
     volumes: *app-volumes
     ports:
       - 5000:5000
+    stop_grace_period: 35s
 
   worker:
     container_name: worker
