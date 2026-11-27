@@ -1,8 +1,5 @@
 services:
   web:
-    volumes:
-      - /tmp/download/:/tmp/download/
-      - /tmp/b3desk/:/tmp/b3desk/
     env_file:
       - web.env
 
