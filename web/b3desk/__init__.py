@@ -198,33 +198,12 @@ def load_toml_log_config(path: str):
 
 
 def setup_logging(app):
-    """Configure application logging to file or console based on environment."""
+    """Configure application logging from LOG_CONFIG, or to the console."""
     if log_config := app.config.get("LOG_CONFIG"):
         if payload := load_toml_log_config(log_config):
             dictConfig(payload)
         else:
             fileConfig(log_config, disable_existing_loggers=False)
-
-    elif not app.debug and not app.testing:
-        dictConfig(
-            {
-                "version": 1,
-                "disable_existing_loggers": False,
-                "formatters": {
-                    "default": {
-                        "format": "[%(asctime)s] %(levelname)s in %(module)s: %(message)s",
-                    }
-                },
-                "handlers": {
-                    "wsgi": {
-                        "class": "logging.handlers.WatchedFileHandler",
-                        "filename": "/var/log/b3desk.log",
-                        "formatter": "default",
-                    }
-                },
-                "root": {"level": "INFO", "handlers": ["wsgi"]},
-            }
-        )
 
     elif not app.testing:
         dictConfig(
@@ -239,11 +218,14 @@ def setup_logging(app):
                 "handlers": {
                     "console": {
                         "class": "logging.StreamHandler",
-                        "stream": "ext://sys.stdout",
+                        "stream": "ext://sys.stderr",
                         "formatter": "default",
                     }
                 },
-                "root": {"level": "DEBUG", "handlers": ["console"]},
+                "root": {
+                    "level": "DEBUG" if app.debug else "INFO",
+                    "handlers": ["console"],
+                },
             }
         )
 

@@ -32,7 +32,7 @@ keepalive = 5
 max_requests = 1000
 max_requests_jitter = 100
 
-accesslog = "/var/log/gunicorn-access.log"
-errorlog = "/var/log/gunicorn-error.log"
+accesslog = "-"
+errorlog = "-"
 loglevel = os.environ.get("WEB_LOG_LEVEL", "info")
 access_log_format = '%(h)s %(l)s %(u)s %(t)s "%(r)s" %(s)s %(b)s "%(f)s" "%(a)s" %(L)s'

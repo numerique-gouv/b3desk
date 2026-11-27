@@ -1,4 +1,4 @@
-#: web/b3desk/__init__.py:388 web/b3desk/endpoints/meeting_files.py:137
+#: web/b3desk/__init__.py:370 web/b3desk/endpoints/meeting_files.py:137
 #: web/b3desk/endpoints/meeting_files.py:201
 #: web/b3desk/endpoints/meeting_files.py:308
 #: web/b3desk/endpoints/meeting_files.py:511
@@ -7,7 +7,7 @@ msgid ""
 "réessayer dans quelques minutes."
 msgstr ""
 
-#: web/b3desk/__init__.py:459
+#: web/b3desk/__init__.py:441
 msgid "Votre session est invalide, merci de vous reconnecter."
 msgstr ""
 
