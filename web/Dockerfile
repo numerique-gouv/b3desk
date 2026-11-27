@@ -21,7 +21,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # read its version.
 COPY b3desk /opt/web/b3desk
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --no-editable --directory /opt --python /usr/local/bin/python && \
+    uv sync --locked --no-editable --reinstall-package b3desk --directory /opt --python /usr/local/bin/python && \
     rm -rf /opt/web
 
 COPY misc/wsgi.py misc/gunicorn.conf.py misc/run_webserver.sh /opt/bbb-visio/
