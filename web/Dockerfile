@@ -32,7 +32,9 @@ COPY translations /opt/bbb-visio/translations
 RUN pybabel compile --directory /opt/bbb-visio/translations
 RUN chmod u+x /opt/bbb-visio/run_webserver.sh
 
+RUN groupadd --system --gid 10001 b3desk && \
+    useradd --system --uid 10001 --gid b3desk --no-create-home --shell /usr/sbin/nologin b3desk
+
 WORKDIR /opt/bbb-visio/
-RUN adduser b3desk
 USER b3desk
 ENTRYPOINT ["/opt/bbb-visio/run_webserver.sh"]
