@@ -23,7 +23,7 @@ Vous trouverez plus d'informations concernant la persistance des données pour c
 Pour que les liens vers le service BBB fonctionne, il est nécessaire de configurer les variables d'environnement BIGBLUEBUTTON_ENDPOINT et BIGBLUEBUTTON_SECRET.
 **Si une seule variable d'environnement manque, toute ou partie de l'application dysfonctionne.** Si vous n'avez pas d'instance BBB à disposition, vous pouvez lancer votre propre instance localement en suivant le chapitre `bigbluebutton <bigbluebutton>`.
 
-2. Installer les dépendances front-end (DSFR, Remix Icon, Dropzone, CaptchEtat) déclarées dans `package.json`. Elles sont copiées dans `web/b3desk/static/pnpm_imports`, qui n'est pas versionné. Relancer ces commandes à chaque modification de `package.json` :
+2. Installer les dépendances front-end (DSFR, Remix Icon, Dropzone, CaptchEtat) déclarées dans `package.json`. Elles sont copiées dans `web/b3desk/static/vendor`, qui n'est pas versionné. Relancer ces commandes à chaque modification de `package.json` :
 
 ```bash
 docker compose -f docker-compose.node.yml run --rm node

@@ -26,7 +26,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # into site-packages, so the image carries the application and importlib can
 # read its version.
 COPY b3desk /opt/web/b3desk
-COPY --from=node /home/node/app/web/b3desk/static/pnpm_imports /opt/web/b3desk/static/pnpm_imports
+COPY --from=node /home/node/app/web/b3desk/static/vendor /opt/web/b3desk/static/vendor
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-editable --reinstall-package b3desk --directory /opt --python /usr/local/bin/python && \
     rm -rf /opt/web
