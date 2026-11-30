@@ -1,22 +1,24 @@
 {
-    "enabledManagers":
-        [
-            "pep621",
-            "docker-compose",
-            "dockerfile",
-            "github-actions",
-            "pre-commit",
-            "npm"
-        ],
+    "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+    "extends": ["config:recommended"],
+    "enabledManagers": [
+        "pep621",
+        "docker-compose",
+        "dockerfile",
+        "github-actions",
+        "pre-commit",
+        "npm"
+    ],
+    // The pre-commit manager is in beta: https://docs.renovatebot.com/modules/manager/pre-commit/
     "pre-commit": {
         "enabled": true
-    }, // pre-commit functionality is currently in beta testing : https://docs.renovatebot.com/modules/manager/pre-commit/
+    },
     "packageRules": [
-      {
-        "matchUpdateTypes": ["patch"],
-        "automerge": true,
-        "minimumReleaseAge": "7 days"
-      }
+        {
+            "matchUpdateTypes": ["patch"],
+            "automerge": true,
+            "minimumReleaseAge": "7 days"
+        }
     ],
     "vulnerabilityAlerts": {"automerge": true, "minimumReleaseAge": "2 days"},
     "lockFileMaintenance": {"enabled": true},
