@@ -15,7 +15,7 @@ Un client webdav est initié et, une fois les fichiers sélectionnés, permet de
 L'association par URL est simpliste et consiste en l'écriture de l'URL directement dans la table `meeting_files.url`.
 
 ### Téléversement
-L'association par téléversement se fait en cliquer-glisser grâce au module JS 'dropzone', disponible localement et versionné dans le code source, ce fichier est donc une dépendance qu'il faut penser à mettre à jour régulièrement.
+L'association par téléversement se fait en cliquer-glisser grâce au module JS 'dropzone', déclaré dans `package.json` et mis à jour par Renovate.
 Une fois le fichier déposé, l'upload commence, et se fait par morceaux (chunk).
 Le fichier est reconstitué sur le serveur B3desk dans le dossier renseigné à la variable d'environnement `TMP_UPLOAD` (disponible dans `web.env`).
 
