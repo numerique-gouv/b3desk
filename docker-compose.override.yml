@@ -19,12 +19,7 @@ services:
     networks:
       - default
       - bbb-shared
-    volumes:
-      - ./web/b3desk:/opt/bbb-visio/b3desk
-      - ./web/migrations:/opt/bbb-visio/migrations
-      - ./web/translations:/opt/bbb-visio/translations
-      - /tmp/download/:/tmp/download/  # same target as TMP_DOWNLOAD_DIR
-      - /tmp/b3desk/:/tmp/b3desk/  # same target as UPLOAD_DIR
+    volumes: *code-volumes
     env_file:
       - ${ENV_FILE_OVERRIDE-web.env}
 
@@ -128,11 +123,11 @@ services:
       retries: 5
 
   mailpit:
-      hostname: mailpit.localhost
-      image: axllent/mailpit
-      ports:
-        - 1025:1025
-        - 8025:8025
+    hostname: mailpit.localhost
+    image: axllent/mailpit
+    ports:
+      - 1025:1025
+      - 8025:8025
 
 networks:
   # Shared with a standalone BigBlueButton container so web/worker keep reaching

@@ -1,6 +1,6 @@
 #!/bin/bash
 
 # DB Migration
-flask db upgrade &>> /var/log/flask-migrate.log
+flask db upgrade
 
-gunicorn --config /opt/bbb-visio/gunicorn.conf.py wsgi:app
+exec gunicorn --config /opt/bbb-visio/gunicorn.conf.py wsgi:app
