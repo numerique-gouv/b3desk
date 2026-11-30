@@ -113,28 +113,41 @@ def make_config_dump_app(config):
 
 
 def dump_config(app, output=None):
-    """Run config-dump and return the path of the exported file."""
+    """Run config-dump and return its standard output."""
     args = ["config-dump"]
     if output:
         args += ["--output", str(output)]
     with app.app_context():
         res = app.test_cli_runner(catch_exceptions=False).invoke(bp.cli, args)
     assert res.exit_code == 0, res.output
-    return pathlib.Path(output or "web.env.dump")
+    return res.output
 
 
-@pytest.mark.parametrize("output", [None, "subdir/custom.env"])
+EXPECTED_CONFIG = (
+    pathlib.Path(__file__).parent / "fixtures" / "web.env.test"
+).read_text()
+
+
+@pytest.mark.parametrize("output", ["custom.env", "subdir/custom.env", "./-"])
 def test_config_dump(config_dump_config, tmp_path, monkeypatch, output):
     """Export a fixed configuration and compare it with the reference dotenv file."""
     monkeypatch.chdir(tmp_path)
     app = make_config_dump_app(config_dump_config)
-    exported_file = dump_config(app, output)
+    dump_config(app, output)
 
+    exported_file = pathlib.Path(output)
     assert exported_file.stat().st_mode & 0o777 == 0o600
-    expected_config = (
-        pathlib.Path(__file__).parent / "fixtures" / "web.env.test"
-    ).read_text()
-    assert exported_file.read_text() == expected_config
+    assert exported_file.read_text() == EXPECTED_CONFIG
+
+
+@pytest.mark.parametrize("output", [None, "-"])
+def test_config_dump_stdout(config_dump_config, tmp_path, monkeypatch, output):
+    """Print the configuration on the standard output, without writing any file."""
+    monkeypatch.chdir(tmp_path)
+    app = make_config_dump_app(config_dump_config)
+
+    assert dump_config(app, output) == EXPECTED_CONFIG
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_config_dump_reload(config_dump_config, tmp_path, monkeypatch):
@@ -183,16 +196,14 @@ def test_dotenv_quote(value, expected):
     assert dotenv_quote(value) == expected
 
 
-def test_config_dump_comments_computed_values(config_dump_config, tmp_path):
+def test_config_dump_comments_computed_values(config_dump_config):
     """Values computed from other settings are not exported as explicit settings."""
     config = {**config_dump_config, "PREFERRED_URL_SCHEME": "https"}
     app = make_config_dump_app(config)
     assert app.config["SESSION_COOKIE_SECURE"] is True
     assert app.config["OIDC_ATTENDEE_CLIENT_SECRET"] == "test-client-secret"
 
-    exported_config = (
-        dump_config(app, tmp_path / "web.env.dump").read_text().splitlines()
-    )
+    exported_config = dump_config(app).splitlines()
 
     assert "# SESSION_COOKIE_SECURE=" in exported_config
     assert "# OIDC_ATTENDEE_CLIENT_SECRET=" in exported_config
@@ -202,9 +213,7 @@ def test_config_dump_comments_computed_values(config_dump_config, tmp_path):
     )
 
 
-def test_config_dump_comments_empty_attendee_settings(
-    config_dump_config, tmp_path, monkeypatch
-):
+def test_config_dump_comments_empty_attendee_settings(config_dump_config, monkeypatch):
     """Empty attendee settings follow the main OIDC settings and stay commented."""
     for name in (
         "OIDC_ATTENDEE_ISSUER",
@@ -218,9 +227,7 @@ def test_config_dump_comments_empty_attendee_settings(
     assert app.config["OIDC_ATTENDEE_CLIENT_SECRET"] == "test-client-secret"
     assert app.config["OIDC_ATTENDEE_SCOPES"] == ["openid", "email", "profile"]
 
-    exported_config = (
-        dump_config(app, tmp_path / "web.env.dump").read_text().splitlines()
-    )
+    exported_config = dump_config(app).splitlines()
 
     assert not any(line.startswith("OIDC_ATTENDEE_") for line in exported_config)
 

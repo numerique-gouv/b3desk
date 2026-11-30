@@ -21,7 +21,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # read its version.
 COPY b3desk /opt/web/b3desk
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --no-editable --directory /opt --python /usr/local/bin/python && \
+    uv sync --locked --no-editable --reinstall-package b3desk --directory /opt --python /usr/local/bin/python && \
     rm -rf /opt/web
 
 COPY misc/wsgi.py misc/gunicorn.conf.py misc/run_webserver.sh /opt/bbb-visio/
@@ -30,7 +30,12 @@ COPY migrations /opt/bbb-visio/migrations
 COPY translations /opt/bbb-visio/translations
 
 RUN pybabel compile --directory /opt/bbb-visio/translations
-RUN chmod u+x /opt/bbb-visio/run_webserver.sh
+RUN chmod 755 /opt/bbb-visio/run_webserver.sh
+
+RUN groupadd --system --gid 10001 b3desk && \
+    useradd --system --uid 10001 --gid b3desk --no-create-home --shell /usr/sbin/nologin b3desk && \
+    install --directory --owner=b3desk --group=b3desk /run/b3desk
 
 WORKDIR /opt/bbb-visio/
+USER b3desk
 ENTRYPOINT ["/opt/bbb-visio/run_webserver.sh"]
