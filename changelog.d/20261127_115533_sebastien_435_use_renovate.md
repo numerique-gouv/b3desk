@@ -1,7 +1,6 @@
 ### Actions requises
 
-- Installer https://github.com/apps/renovate sur le dépôt.
-- La construction de l'image `web` télécharge désormais les dépendances front-end (DSFR, Remix Icon, Dropzone, CaptchEtat) depuis le registre npm et l'image `node` depuis Docker Hub : l'hôte qui construit l'image doit pouvoir y accéder ({pr}`469`, {issue}`435` et {user}`SbirLobo`).
+- La construction de l'image `web` télécharge désormais l'image `node` depuis Docker Hub, DSFR, Remix Icon et Dropzone depuis le registre npm, et CaptchEtat depuis `static.piste.gouv.fr` : l'hôte qui construit l'image doit pouvoir y accéder ({pr}`469`, {issue}`435` et {user}`SbirLobo`).
 
 ### Ajouté
 
