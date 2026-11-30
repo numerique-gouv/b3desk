@@ -18,9 +18,16 @@
             "matchUpdateTypes": ["patch"],
             "automerge": true,
             "minimumReleaseAge": "7 days"
+        },
+        {
+            "matchUpdateTypes": ["digest", "pinDigest"],
+            "groupName": "digests",
+            "automerge": true,
+            "schedule": ["before 6am on monday"]
         }
     ],
+    "timezone": "Europe/Paris",
     "vulnerabilityAlerts": {"automerge": true, "minimumReleaseAge": "2 days"},
-    "lockFileMaintenance": {"enabled": true},
+    "lockFileMaintenance": {"enabled": true, "automerge": true},
     "pinDigests": true
 }
