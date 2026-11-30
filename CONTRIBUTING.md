@@ -208,11 +208,18 @@ Pour plus de cohérence dans le projet, les messages de commits, en anglais, doi
 #### Migration des données
 
 Flask-migrate est utilisé pour modifier le schéma de la base de données.
-Pour générer un nouveau script de migration :
+Pour générer un nouveau script de migration à partir des modèles :
 
 ```
-docker compose exec web flask db stamp head
-docker compose exec web flask db migrate -m "nom de la migration"
+just migration "nom de la migration"
+```
+
+La recette applique les migrations existantes à une base SQLite temporaire, puis écrit le nouveau script dans `web/migrations/versions`.
+Relisez ce script avant de le commiter : l'autogenerate d'Alembic ne détecte pas tout, par exemple les renommages de colonnes.
+
+Pour appliquer les migrations à la base de développement :
+
+```
 docker compose exec web flask db upgrade
 ```
 
