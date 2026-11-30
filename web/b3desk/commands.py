@@ -1,4 +1,5 @@
 import json
+import sys
 from pathlib import Path
 from typing import get_args
 
@@ -294,16 +295,21 @@ class RunningConfigDotEnvGenerator(DotEnvGenerator):
 @click.option(
     "--output",
     "-o",
-    type=click.Path(dir_okay=False, path_type=Path),
-    default="web.env.dump",
+    type=click.Path(dir_okay=False, allow_dash=True),
+    default="-",
     show_default=True,
-    help="Path and name for the exported dotenv file.",
+    help="Path of the exported dotenv file. Use - for the standard output.",
 )
 def config_dump(output):
-    """Export the running configuration to a dotenv file."""
+    """Export the running configuration in the dotenv format."""
     fields_set = current_app.extensions["b3desk_settings_fields_set"]
     generator = RunningConfigDotEnvGenerator(fields_set)
     content = generator.generate(SettingsInfoModel.from_settings_model(MainSettings))
+    if output == "-":
+        sys.stdout.write(content)
+        return
+
+    output = Path(output)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.touch(mode=0o600)
     output.chmod(0o600)

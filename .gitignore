@@ -28,6 +28,7 @@ venv/
 docker-compose-web-auth-local.yml
 .env
 web.env
+web.env.dump*
 celery.env
 nextcloud.env
 web-ecoles.env
