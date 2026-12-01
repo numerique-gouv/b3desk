@@ -27,7 +27,7 @@ Pour que les liens vers le service BBB fonctionne, il est nécessaire de configu
 
 ```bash
 docker compose -f docker-compose.node.yml run --rm node
-docker compose -f docker-compose.node.yml run --rm node corepack pnpm run init
+docker compose -f docker-compose.node.yml run --rm node run init
 ```
 
 En production, cette étape est faite par la CI, lors de la construction de l'image.

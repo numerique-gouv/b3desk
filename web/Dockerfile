@@ -1,5 +1,6 @@
 FROM node:24.22.3 AS node
 WORKDIR /home/node/app
+RUN npm install -g corepack@0.36.0
 COPY --from=root package.json pnpm-lock.yaml ./
 RUN corepack pnpm install --frozen-lockfile
 RUN corepack pnpm run init

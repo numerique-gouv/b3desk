@@ -5,4 +5,5 @@ services:
     working_dir: /home/node/app
     volumes:
       - ./:/home/node/app
-    command: ['corepack', 'pnpm', 'install']
+    entrypoint: ['npx', '--yes', 'corepack@0.36.0', 'pnpm']
+    command: ['install']
