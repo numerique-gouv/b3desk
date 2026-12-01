@@ -8,8 +8,9 @@ from flask import g
 from flask import redirect
 from flask import render_template
 from flask import request
+from flask import session
 from flask import url_for
-from flask_babel import lazy_gettext as _
+from flask_babel import gettext as _
 
 from b3desk.endpoints.captcha import captcha_validation
 from b3desk.forms import JoinMeetingForm
@@ -18,7 +19,6 @@ from b3desk.join import create_bbb_quick_meeting
 from b3desk.join import get_join_url
 from b3desk.join import get_meeting_secret_key
 from b3desk.join import get_role
-from b3desk.models import db
 from b3desk.models.meetings import AccessLevel
 from b3desk.models.meetings import Meeting
 from b3desk.models.meetings import get_meeting_by_visio_code
@@ -27,13 +27,15 @@ from b3desk.models.roles import Role
 from b3desk.models.users import User
 from b3desk.session import visio_code_attempt_counter_increment
 from b3desk.session import visio_code_attempt_counter_reset
-from b3desk.utils import check_oidc_connection
 from b3desk.utils import check_token_errors
 
-from .. import auth
+from .. import oauth
 from ..session import get_authenticated_attendee_fullname
+from ..session import has_attendee_session
+from ..session import login_required
 from ..session import meeting_access_required
 from ..session import should_display_captcha
+from .public import redirect_to_provider
 
 bp = Blueprint("join", __name__)
 
@@ -70,15 +72,28 @@ def signin_meeting(
 
     if role == Role.authenticated:
         return redirect(
-            url_for("join.join_meeting_as_authenticated", meeting_id=meeting_id)
+            url_for(
+                "join.join_meeting_as_authenticated",
+                meeting_id=meeting_id,
+                secret_key=secret_key,
+            )
         )
     if not role:
         flash(_("Le lien d'invitation que vous avez utilisé est invalide."), "error")
 
         return redirect(url_for("public.index"))
 
+    form = JoinMeetingForm(
+        formdata=None,
+        data={
+            "meeting_id": meeting_id,
+            "secret_key": secret_key,
+            "fullname": g.user.fullname if g.user else None,
+        },
+    )
     return render_template(
         "meeting/join.html",
+        form=form,
         meeting_id=meeting_id,
         secret_key=secret_key,
         role=role,
@@ -90,8 +105,7 @@ def signin_meeting(
 # it may be removed after https://github.com/numerique-gouv/b3desk/issues/256
 @bp.route("/meeting/auth/<meeting_id>/creator/<user:creator>/hash/<secret_key>")
 @bp.route("/meeting/auth/<meeting_id>/hash/<secret_key>")
-@check_oidc_connection(auth)
-@auth.oidc_auth("default")
+@login_required
 def authenticate_then_signin_meeting(
     meeting_id, secret_key, creator: User | None = None
 ):
@@ -148,6 +162,15 @@ def waiting_meeting(
         flash(_("Le lien d'invitation que vous avez utilisé est invalide."), "error")
         return redirect(url_for("public.index"))
 
+    if role == Role.authenticated and not has_attendee_session():
+        return redirect(
+            url_for(
+                "join.join_meeting_as_authenticated",
+                meeting_id=meeting_id,
+                secret_key=secret_key,
+            )
+        )
+
     seconds_before_refresh = request.args.get(
         "seconds_before_refresh", int(INITIAL_REFRESH_DELAY.total_seconds())
     )
@@ -156,14 +179,21 @@ def waiting_meeting(
         meeting.name,
         seconds_before_refresh,
     )
+    form = JoinMeetingForm(
+        formdata=None,
+        data={
+            "meeting_id": meeting_id,
+            "secret_key": secret_key,
+            "fullname": fullname,
+            "fullname_suffix": fullname_suffix,
+            "seconds_before_refresh": seconds_before_refresh,
+        },
+    )
     return render_template(
         "meeting/wait.html",
-        meeting_id=meeting_id,
-        secret_key=secret_key,
-        role=role,
+        form=form,
         fullname=fullname,
-        fullname_suffix=fullname_suffix,
-        seconds_before_refresh=seconds_before_refresh,
+        role=role,
         meeting_name=meeting.name,
     )
 
@@ -204,6 +234,14 @@ def join_meeting():
     role = get_role(meeting, secret_key, g.user)
     fullname_suffix = form["fullname_suffix"].data
     if role == Role.authenticated:
+        if not has_attendee_session():
+            return redirect(
+                url_for(
+                    "join.join_meeting_as_authenticated",
+                    meeting_id=meeting_id,
+                    secret_key=secret_key,
+                )
+            )
         fullname = get_authenticated_attendee_fullname()
     elif not role:
         flash(_("Le lien d'invitation que vous avez utilisé est invalide."), "error")
@@ -231,23 +269,39 @@ def join_meeting():
 
 
 # Cannot use a flask converter here because the meeting may not be persisted yet
-@bp.route("/meeting/join/<meeting_id>/authenticated")
-@check_oidc_connection(auth)
-@auth.oidc_auth("attendee")
-def join_meeting_as_authenticated(meeting_id):
-    """Join a meeting with authenticated attendee role using OIDC."""
-    # TODO: Not sure this endpoint is really useful as it is only called in 'signin_meeting'.
-    # We should look if we can delete it.
-    if not meeting_id.isdigit():
-        abort(404)
-    meeting = db.session.get(Meeting, meeting_id) or abort(404)
-    role = Role.authenticated
+@bp.route("/meeting/join/<meeting_id>/authenticated/hash/<secret_key>")
+def join_meeting_as_authenticated(meeting_id, secret_key):
+    """Authenticate the attendee via OIDC, then send them to the waiting room.
+
+    The secret key of the authenticated invitation link is required, so that
+    knowing a meeting id is not enough to join it.
+    """
+    meeting = get_meeting_from_meeting_id(meeting_id)
+    role = get_role(meeting, secret_key, g.user) if meeting else None
+    if not role:
+        flash(_("Le lien d'invitation que vous avez utilisé est invalide."), "error")
+        return redirect(url_for("public.index"))
+
+    if role != Role.authenticated:
+        return redirect(
+            url_for(
+                "join.signin_meeting",
+                meeting_id=meeting_id,
+                secret_key=secret_key,
+            )
+        )
+
+    if not has_attendee_session():
+        session["attendee_next_meeting_id"] = meeting_id
+        session["attendee_next_secret_key"] = secret_key
+        return redirect_to_provider(oauth.attendee, "public.index")
+
     fullname = get_authenticated_attendee_fullname()
     return redirect(
         url_for(
             "join.waiting_meeting",
             meeting_id=meeting_id,
-            secret_key=get_meeting_secret_key(meeting, role),
+            secret_key=secret_key,
             fullname=fullname,
             seconds_before_refresh=0,  # Authenticated user must go through the waiting room, but attempts a connection without delay.
         )
@@ -255,8 +309,7 @@ def join_meeting_as_authenticated(meeting_id):
 
 
 @bp.route("/meeting/join/<meeting:meeting>/<role:role>")
-@check_oidc_connection(auth)
-@auth.oidc_auth("default")
+@login_required
 @meeting_access_required(AccessLevel.DELEGATE)
 def join_meeting_as_role(meeting: Meeting, role: Role, user: User):
     """Join a meeting as the owner with a specific role."""
@@ -276,9 +329,11 @@ def join_meeting_as_role(meeting: Meeting, role: Role, user: User):
 
 
 @bp.route("/sip-connect/<visio_code>", methods=["GET"])
-@check_oidc_connection(auth)
 def join_waiting_meeting_from_sip(visio_code):
     """Join a meeting using visio code from SIP phone connection."""
+    if not current_app.config["ENABLE_SIP"]:
+        abort(404)
+
     token = request.headers.get("Authorization")
     if check_token_errors(token):
         abort(401)
@@ -305,7 +360,6 @@ def get_visio_code_from_form():
 
 
 @bp.route("/meeting/visio_code", methods=["POST"])
-@check_oidc_connection(auth)
 def visio_code_connection():
     """Process visio code form submission and redirect to meeting if valid."""
     visio_code = get_visio_code_from_form()
@@ -331,7 +385,6 @@ def visio_code_connection():
 
 
 @bp.route("/meeting/visio_code_form", methods=["POST"])
-@check_oidc_connection(auth)
 def visio_code_form_validation():
     """Validate the visio-code from from the front."""
     visio_code = get_visio_code_from_form()

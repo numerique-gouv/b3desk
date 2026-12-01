@@ -1,4 +1,4 @@
-import random
+import secrets
 import smtplib
 import string
 import time
@@ -16,8 +16,8 @@ from flask import render_template
 from flask import request
 from flask import url_for
 from flask_babel import format_datetime
+from flask_babel import gettext
 from flask_babel import lazy_gettext as _
-from flask_pyoidc.pyoidc_facade import PyoidcFacade
 from itsdangerous import BadSignature
 from itsdangerous.url_safe import URLSafeSerializer
 from joserfc.errors import BadSignatureError
@@ -109,7 +109,7 @@ def utcnow():
 
 def secret_key():
     """Return the application's secret key from configuration."""
-    return current_app.config["SECRET_KEY"]
+    return current_app.config["SECRET_KEY"]  # pragma: no cover
 
 
 def is_rie():
@@ -127,7 +127,7 @@ def is_rie():
 def get_random_alphanumeric_string(length):
     """Generate a random alphanumeric string of specified length."""
     letters_and_digits = string.ascii_letters + string.digits
-    return "".join(random.choice(letters_and_digits) for i in range(length))
+    return "".join(secrets.choice(letters_and_digits) for i in range(length))
 
 
 def make_smtp():
@@ -164,6 +164,26 @@ def send_delegation_mail(meeting, delegate, new_delegation: bool):
     )
     msg["From"] = smtp["from_email"]
     msg["To"] = delegate.email
+
+    send_email(msg, text, html, smtp)
+
+
+def send_new_owner_mail(meeting, new_owner, previous_owner):
+    """Send email to inform the new meeting owner."""
+    smtp = make_smtp()
+    msg = EmailMessage()
+    body_file = "mail_new_owner_body"
+    context = {
+        "meeting": meeting,
+        "new_owner": new_owner,
+        "previous_owner": previous_owner,
+        "welcome_url": url_for("public.welcome", _external=True),
+    }
+    text = render_template(f"meeting/mailto/{body_file}.txt", **context)
+    html = render_template(f"meeting/mailto/{body_file}.html", **context)
+    msg["Subject"] = _("Transfert de {meeting_name}").format(meeting_name=meeting.name)
+    msg["From"] = smtp["from_email"]
+    msg["To"] = new_owner.email
 
     send_email(msg, text, html, smtp)
 
@@ -319,26 +339,6 @@ class SignedConverter(BaseConverter):
             abort(404)
 
 
-def check_oidc_connection(auth):
-    """Ensure OIDC client connection is properly initialized."""
-
-    def decorator_func(initial_func):
-        @wraps(initial_func)
-        def wrapper_func(*args, **kwargs):
-            if not auth.clients:
-                auth.clients = {
-                    name: PyoidcFacade(
-                        configuration, auth._redirect_uri_config.full_uri
-                    )
-                    for (name, configuration) in auth._provider_configurations.items()
-                }
-            return initial_func(*args, **kwargs)
-
-        return wrapper_func
-
-    return decorator_func
-
-
 def check_private_key():
     """Check if private key is configured when SIP is enabled."""
 
@@ -349,7 +349,7 @@ def check_private_key():
                 current_app.config["ENABLE_SIP"]
                 and not current_app.config["PRIVATE_KEY"]
             ):
-                message = _(
+                message = gettext(
                     "La clé privée n'a pas été configurée dans les paramètres "
                     "B3Desk pour sécuriser la connexion SIPMediaGW"
                 )

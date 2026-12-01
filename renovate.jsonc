@@ -1,0 +1,47 @@
+{
+    "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+    "extends": ["config:recommended"],
+    "enabledManagers": [
+        "pep621",
+        "docker-compose",
+        "dockerfile",
+        "github-actions",
+        "pre-commit",
+        "npm",
+        "custom.regex"
+    ],
+    // The pre-commit manager is in beta: https://docs.renovatebot.com/modules/manager/pre-commit/
+    "pre-commit": {
+        "enabled": true
+    },
+    "packageRules": [
+        {
+            "matchUpdateTypes": ["patch"],
+            "automerge": true,
+            "minimumReleaseAge": "7 days"
+        },
+        {
+            "matchUpdateTypes": ["digest", "pinDigest"],
+            "groupName": "digests",
+            "automerge": true,
+            "schedule": ["before 6am on monday"]
+        }
+    ],
+    "customManagers": [
+        {
+            "customType": "regex",
+            "managerFilePatterns": [
+                "/(^|/)Dockerfile$/",
+                "/^\\.github/workflows/.+\\.ya?ml$/",
+                "/^docker-compose\\.node\\.yml$/"
+            ],
+            "matchStrings": ["corepack@(?<currentValue>\\d+\\.\\d+\\.\\d+)"],
+            "depNameTemplate": "corepack",
+            "datasourceTemplate": "npm"
+        }
+    ],
+    "timezone": "Europe/Paris",
+    "vulnerabilityAlerts": {"automerge": true, "minimumReleaseAge": "2 days"},
+    "lockFileMaintenance": {"enabled": true, "automerge": true},
+    "pinDigests": true
+}

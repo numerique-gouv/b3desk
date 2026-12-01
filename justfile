@@ -44,6 +44,16 @@ translation-update:
 translation-compile:
     uv run pybabel compile --directory web/translations
 
+migration-db := justfile_directory() / "build" / "migration.sqlite"
+
+# Generate a migration script from the model changes
+[group('dev')]
+migration +message:
+    mkdir -p build
+    rm -f {{quote(migration-db)}}
+    SQLALCHEMY_DATABASE_URI=sqlite:///{{migration-db}} uv run b3desk --env-file web/tests/fixtures/web.env.test db upgrade --directory web/migrations
+    SQLALCHEMY_DATABASE_URI=sqlite:///{{migration-db}} uv run b3desk --env-file web/tests/fixtures/web.env.test db migrate --directory web/migrations -m {{quote(message)}}
+
 # Run the test suite, spread over all the available CPUs
 [group('test')]
 test:

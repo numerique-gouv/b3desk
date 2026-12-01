@@ -3,16 +3,20 @@ from datetime import timedelta
 from flask import current_app
 from flask_babel import lazy_gettext as _
 from flask_wtf import FlaskForm
+from markupsafe import Markup
 from wtforms import BooleanField
+from wtforms import ButtonField
 from wtforms import EmailField
 from wtforms import FloatField
-from wtforms import Form
+from wtforms import HiddenField
 from wtforms import IntegerField
+from wtforms import SelectChoice
 from wtforms import SelectField
 from wtforms import StringField
 from wtforms import TextAreaField
 from wtforms import ValidationError
 from wtforms import validators
+from wtforms.widgets import HiddenInput
 
 from b3desk.models.meetings import DEFAULT_MAX_PARTICIPANTS
 from b3desk.models.meetings import MODERATOR_ONLY_MESSAGE_MAXLENGTH
@@ -26,18 +30,59 @@ MAX_LOGOUTURL_LENGTH = 250
 MAX_MEETING_NAME_LENGTH = 150
 DEFAULT_MEETING_DURATION = timedelta(hours=4, minutes=40)
 MAX_MEETING_DURATION = timedelta(minutes=999)
+BARE_FIELD_TYPES = {"HiddenField", "CSRFTokenField", "SubmitField", "ButtonField"}
 
 
-class JoinMeetingForm(FlaskForm):
-    fullname = StringField()
-    meeting_id = StringField()
-    secret_key = StringField()
-    fullname_suffix = StringField()
-    seconds_before_refresh = FloatField()
+class B3DeskForm(FlaskForm):
+    """Render every field through a Jinja template.
+
+    Hidden fields and buttons render bare.
+    """
+
+    class Meta:
+        field_template = "_field.html"
+        field_class = ""
+
+        def render_field(self, field, render_kw):
+            render_kw = {**(field.render_kw or {}), **render_kw}
+            if (
+                field.type in BARE_FIELD_TYPES
+                or isinstance(field.widget, HiddenInput)
+                or render_kw.get("type") == "hidden"
+            ):
+                return field.widget(field, **render_kw)
+
+            template = current_app.jinja_env.get_template(self.field_template)
+            return Markup(template.render(field=field, render_kw=render_kw))
 
 
-class ShowMeetingForm(Form):
-    meeting_id = IntegerField()
+class ConfirmForm(B3DeskForm):
+    """A CSRF token and a button, for forms that only trigger an action."""
+
+    confirm = ButtonField()
+
+
+class DeleteRecordingForm(ConfirmForm):
+    recordID = HiddenField()
+
+
+class AddGroupMembersForm(B3DeskForm):
+    add_members = ButtonField(_("Ajouter les utilisateurs sélectionnés"))
+
+
+class JoinMeetingForm(B3DeskForm):
+    fullname = StringField(
+        label=_("Votre nom"),
+        description=_(
+            "Vous pouvez également préciser votre service ou votre fonction."
+        ),
+        render_kw={"required": True},
+    )
+    meeting_id = HiddenField()
+    secret_key = HiddenField()
+    fullname_suffix = HiddenField()
+    seconds_before_refresh = FloatField(widget=HiddenInput())
+    join = ButtonField(_("Rejoindre"))
 
 
 class ChunkUploadForm(FlaskForm):
@@ -58,17 +103,12 @@ class MeetingFilesForm(FlaskForm):
             validators.length(max=MAX_URL_LENGTH, message=_("Le texte est trop long"))
         ],
     )
-    guestPolicy = BooleanField(
-        label=_("Salle d'attente"),
-        description=_(
-            "Placer les participants dans une salle d'attente lorsqu'ils rejoignent la réunion. L'organisateur ou le modérateur devra les accepter individuellement."
-        ),
-        default=False,
-    )
 
 
-class MeetingForm(FlaskForm):
-    id = IntegerField()
+class MeetingForm(B3DeskForm):
+    class Meta:
+        field_class = "fr-col-12 fr-py-2w"
+
     name = StringField(
         label=_(
             "Nom de la réunion",
@@ -83,6 +123,7 @@ class MeetingForm(FlaskForm):
             validators.DataRequired(),
             validators.length(max=MAX_MEETING_NAME_LENGTH),
         ],
+        render_kw={"pattern": "[^\\x22]+"},
     )
     welcome = TextAreaField(
         label=_("Texte de bienvenue"),
@@ -183,7 +224,10 @@ class MeetingForm(FlaskForm):
         ),
         default=current_app.config["MEETING_LOGOUT_URL"],
         validators=[validators.length(max=MAX_LOGOUTURL_LENGTH)],
-        render_kw={"placeholder": current_app.config["MEETING_LOGOUT_URL"]},
+        render_kw={
+            "placeholder": current_app.config["MEETING_LOGOUT_URL"],
+            "pattern": "[^\\x22]+",
+        },
     )
     moderatorPW = StringField(
         label=_("Renouveler le lien modérateur"),
@@ -191,7 +235,7 @@ class MeetingForm(FlaskForm):
             "Ce code vous permet si vous le changez de bloquer les anciens liens."
         ),
         default="Pa55W0rd1",
-        render_kw={"readonly": True},
+        render_kw={"readonly": True, "generate_button": True},
         validators=[validators.DataRequired()],
     )
     attendeePW = StringField(
@@ -200,7 +244,7 @@ class MeetingForm(FlaskForm):
             "Ce code vous permet si vous le changez de bloquer les anciens liens."
         ),
         default="Pa55W0rd2",
-        render_kw={"readonly": True},
+        render_kw={"readonly": True, "generate_button": True},
         validators=[validators.DataRequired()],
     )
     voiceBridge = StringField(
@@ -232,11 +276,15 @@ class MeetingForm(FlaskForm):
             if current_app.config["ENABLE_SIP"]
             else "",
         ),
-        render_kw={"readonly": True},
+        render_kw={"readonly": True, "reset_visio_code_button": True},
     )
+    save = ButtonField()
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, meeting=None, **kwargs):
         super().__init__(*args, **kwargs)
+        self.meeting = meeting
+        if meeting is not None:
+            self.name.render_kw = {**self.name.render_kw, "disabled": True}
         self.logoutUrl.default = current_app.config["MEETING_LOGOUT_URL"]
 
 
@@ -274,13 +322,17 @@ class MeetingWithRecordForm(MeetingForm):
             )
 
 
-class RecordingForm(FlaskForm):
+class RecordingForm(B3DeskForm):
     name = StringField(
         validators=[validators.DataRequired()], label=_("Nom de l'enregistrement")
     )
+    rename = ButtonField(_("Renommer"))
 
 
-class DelegationSearchForm(FlaskForm):
+class DelegationSearchForm(B3DeskForm):
+    class Meta:
+        field_template = "_search_field.html"
+
     search = EmailField(
         label=_("Ajout d'utilisateur"),
         render_kw={
@@ -288,23 +340,34 @@ class DelegationSearchForm(FlaskForm):
         },
         validators=[validators.DataRequired()],
     )
+    add_delegate = ButtonField("")
 
 
-class UserSearchForm(FlaskForm):
+class SearchForm(B3DeskForm):
+    """A search bar, sent as a GET request."""
+
+    class Meta:
+        csrf = False
+        field_template = "_search_field.html"
+
+    find = ButtonField("")
+
+
+class UserSearchForm(SearchForm):
     search = StringField(
         label=_("Rechercher un utilisateur"),
         render_kw={"placeholder": "Saisir l'une des informations du tableau"},
     )
 
 
-class MeetingSearchForm(FlaskForm):
+class MeetingSearchForm(SearchForm):
     search = StringField(
         label=_("Rechercher une réunion"),
         render_kw={"placeholder": "Saisir l'une des informations du tableau"},
     )
 
 
-class GroupSearchForm(FlaskForm):
+class GroupSearchForm(SearchForm):
     search = StringField(
         label=_("Rechercher un groupe"),
         render_kw={"placeholder": "Saisir l'une des informations du tableau"},
@@ -317,7 +380,10 @@ def nullable_bool(value):
     return value in (True, "True")
 
 
-class GroupForm(FlaskForm):
+class GroupForm(B3DeskForm):
+    class Meta:
+        field_template = "admin/_field.html"
+
     name = StringField(
         label=_(
             "Nom du groupe",
@@ -332,7 +398,11 @@ class GroupForm(FlaskForm):
         label=_(
             "SIP",
         ),
-        choices=[("None", "---"), ("True", "Activé"), ("False", "Désactivé")],
+        choices=[
+            SelectChoice("None", "---"),
+            SelectChoice("True", _("Activé")),
+            SelectChoice("False", _("Désactivé")),
+        ],
         coerce=nullable_bool,
         default="None",
     )
@@ -340,7 +410,11 @@ class GroupForm(FlaskForm):
         label=_(
             "Ajout de document",
         ),
-        choices=[("None", "---"), ("True", "Activé"), ("False", "Désactivé")],
+        choices=[
+            SelectChoice("None", "---"),
+            SelectChoice("True", _("Activé")),
+            SelectChoice("False", _("Désactivé")),
+        ],
         coerce=nullable_bool,
         default="None",
     )
@@ -348,10 +422,15 @@ class GroupForm(FlaskForm):
         label=_(
             "Génération de résumé (IA)",
         ),
-        choices=[("None", "---"), ("True", "Activé"), ("False", "Désactivé")],
+        choices=[
+            SelectChoice("None", "---"),
+            SelectChoice("True", _("Activé")),
+            SelectChoice("False", _("Désactivé")),
+        ],
         coerce=nullable_bool,
         default="None",
     )
+    save = ButtonField()
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -360,6 +439,11 @@ class GroupForm(FlaskForm):
             if current_app.config["ENABLE_SIP"]
             else _("Désactivé par défaut")
         )
+        if not current_app.config["FQDN_SIP_SERVER"]:
+            self.enable_sip.description = _(
+                "Non disponible : aucun serveur SIP configuré (FQDN_SIP_SERVER)"
+            )
+            self.enable_sip.render_kw = {"disabled": True}
         self.enable_file_sharing.description = (
             _("Activé par défaut")
             if current_app.config["FILE_SHARING"]
@@ -372,39 +456,48 @@ class GroupForm(FlaskForm):
         )
 
 
-class AcademyForm(FlaskForm):
+class AcademyForm(B3DeskForm):
     academy = SelectField(
-        label=_(
-            "Académies",
-        ),
+        label=_("Académies"),
         description=_(
-            "Les utilisateurs issues de cette académie seront automatiquement ajoutés à ce groupe lors de leur prochaine connexion au service",
+            "Les utilisateurs issus de cette académie seront automatiquement ajoutés à ce groupe lors de leur prochaine connexion au service",
         ),
-        choices=[("", "---")]
-        + [(code, f"{code} {name}") for code, name in CODACA.items()],
+        choices=[SelectChoice("", "---")]
+        + [SelectChoice(code, f"{code} {name}") for code, name in CODACA.items()],
         default="",
-        validators=[
-            validators.DataRequired(),
-        ],
+        validators=[validators.DataRequired()],
+        render_kw={"data-autosubmit": True},
     )
 
 
-class MailDomainForm(FlaskForm):
+class RemoveAcademyForm(ConfirmForm):
+    academic_code = HiddenField()
+
+
+class MailDomainForm(B3DeskForm):
+    class Meta:
+        field_template = "_search_field.html"
+
     mail_domain = StringField(
-        label=_(
-            "Domaines",
-        ),
+        label=_("Domaines"),
         description=_(
             "Les utilisateurs portant ce nom de domaine seront automatiquement ajoutés à ce groupe lors de leur prochaine connexion au service",
         ),
         default="",
-        validators=[
-            validators.DataRequired(),
-        ],
+        render_kw={"placeholder": "exemple.gouv.fr"},
+        validators=[validators.DataRequired()],
     )
+    add_mail_domain = ButtonField("")
 
 
-class UserExclusionForm(FlaskForm):
+class RemoveMailDomainForm(ConfirmForm):
+    mail_domain = HiddenField()
+
+
+class UserExclusionForm(B3DeskForm):
+    class Meta:
+        field_template = "_search_field.html"
+
     search = EmailField(
         label=_("Liste d'exclusion"),
         render_kw={
@@ -415,3 +508,4 @@ class UserExclusionForm(FlaskForm):
         ),
         validators=[validators.DataRequired()],
     )
+    exclude = ButtonField("")

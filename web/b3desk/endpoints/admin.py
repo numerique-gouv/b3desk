@@ -6,16 +6,20 @@ from flask import redirect
 from flask import render_template
 from flask import request
 from flask import url_for
-from flask_babel import lazy_gettext as _
+from flask_babel import gettext as _
 from flask_babel import ngettext
 from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
 
 from b3desk.forms import AcademyForm
+from b3desk.forms import AddGroupMembersForm
+from b3desk.forms import ConfirmForm
 from b3desk.forms import GroupForm
 from b3desk.forms import GroupSearchForm
 from b3desk.forms import MailDomainForm
 from b3desk.forms import MeetingSearchForm
+from b3desk.forms import RemoveAcademyForm
+from b3desk.forms import RemoveMailDomainForm
 from b3desk.forms import UserExclusionForm
 from b3desk.forms import UserSearchForm
 from b3desk.models import db
@@ -186,6 +190,7 @@ def meeting_infos(meeting: Meeting):
         "admin/meeting_infos.html",
         admin_mode=True,
         meeting=meeting,
+        confirm_form=ConfirmForm(),
     )
 
 
@@ -312,6 +317,7 @@ def manage_group_members(group: Group):
         members_page=members_page,
         data=data,
         add_members=False,
+        confirm_form=ConfirmForm(),
     )
 
 
@@ -343,6 +349,7 @@ def delete_group(group: Group):
     return render_template(
         "admin/delete_group.html",
         group=group,
+        confirm_form=ConfirmForm(),
     )
 
 
@@ -431,6 +438,7 @@ def add_group_members(group: Group):
         data=data,
         add_members=True,
         select_all=select_all,
+        add_members_form=AddGroupMembersForm(),
     )
 
 
@@ -438,16 +446,22 @@ def add_group_members(group: Group):
 @admin_needed
 def affiliation_management(group: Group):
     """Display and manage group's automatic affiliation."""
-    academy_form = AcademyForm(request.form)
-    mail_domain_form = MailDomainForm(request.form)
+    academy_form = AcademyForm()
+    mail_domain_form = MailDomainForm()
 
-    if request.method == "POST" and "academy" in request.form:
+    if "academy" in request.form:
         if not academy_form.validate():
             flash(_("Le formulaire contient des erreurs"), "error")
         else:
-            new_academy = academy_form.data["academy"]
-            academy_form = AcademyForm(formdata=None)
-            if new_academy not in group.academic_codes:
+            new_academy = academy_form.academy.data
+            if new_academy in group.academic_codes:
+                flash(
+                    _(
+                        "{new_academy} est déjà dans la liste du groupe {group_name}"
+                    ).format(new_academy=new_academy, group_name=group.name),
+                    "error",
+                )
+            else:
                 group.academic_codes.append(new_academy)
                 db.session.commit()
                 current_app.logger.info(
@@ -456,21 +470,21 @@ def affiliation_management(group: Group):
                     group.id,
                     group.name,
                 )
-            else:
-                flash(
-                    _(
-                        "{new_academy} est déjà dans la liste du groupe {group_name}"
-                    ).format(new_academy=new_academy, group_name=group.name),
-                    "error",
-                )
+            return redirect(url_for("admin.affiliation_management", group=group))
 
-    elif request.method == "POST" and "mail_domain" in request.form:
+    elif "mail_domain" in request.form:
         if not mail_domain_form.validate():
             flash(_("Le formulaire contient des erreurs"), "error")
         else:
-            new_mail_domain = mail_domain_form.data["mail_domain"]
-            mail_domain_form = MailDomainForm(formdata=None)
-            if new_mail_domain not in group.mail_domains:
+            new_mail_domain = mail_domain_form.mail_domain.data
+            if new_mail_domain in group.mail_domains:
+                flash(
+                    _(
+                        "{new_mail_domain} est déjà dans la liste du groupe {group_name}"
+                    ).format(new_mail_domain=new_mail_domain, group_name=group.name),
+                    "error",
+                )
+            else:
                 group.mail_domains.append(new_mail_domain)
                 db.session.commit()
                 current_app.logger.info(
@@ -479,52 +493,41 @@ def affiliation_management(group: Group):
                     group.id,
                     group.name,
                 )
-            else:
-                flash(
-                    _(
-                        "{new_mail_domain} est déjà dans la liste du groupe {group_name}"
-                    ).format(new_mail_domain=new_mail_domain, group_name=group.name),
-                    "error",
-                )
+            return redirect(url_for("admin.affiliation_management", group=group))
 
     return render_template(
         "admin/group_affiliation_management.html",
         academy_form=academy_form,
         mail_domain_form=mail_domain_form,
+        remove_academy_form=RemoveAcademyForm(),
+        remove_mail_domain_form=RemoveMailDomainForm(),
         group=group,
         codaca=CODACA,
     )
 
 
-@bp.route("/admin/remove-academy/<group:group>")
+@bp.route("/admin/remove-academy/<group:group>", methods=["POST"])
 @admin_needed
 def remove_academy(group: Group):
     """Remove academy from group."""
-    academic_code = request.args["academic_code"]
+    academic_code = RemoveAcademyForm().academic_code.data
     if academic_code in group.academic_codes:
         group.academic_codes.remove(academic_code)
         db.session.commit()
         current_app.logger.info(
-            "%s a été retiré le la liste du groupe %s %s",
+            "%s a été retiré de la liste du groupe %s %s",
             academic_code,
             group.id,
             group.name,
         )
-
-    return render_template(
-        "admin/group_affiliation_management.html",
-        academy_form=AcademyForm(formdata=None),
-        mail_domain_form=MailDomainForm(formdata=None),
-        group=group,
-        codaca=CODACA,
-    )
+    return redirect(url_for("admin.affiliation_management", group=group))
 
 
-@bp.route("/admin/remove-mail-domain/<group:group>")
+@bp.route("/admin/remove-mail-domain/<group:group>", methods=["POST"])
 @admin_needed
 def remove_mail_domain(group: Group):
     """Remove mail domain from group."""
-    mail_domain = request.args["mail_domain"]
+    mail_domain = RemoveMailDomainForm().mail_domain.data
     if mail_domain in group.mail_domains:
         group.mail_domains.remove(mail_domain)
         db.session.commit()
@@ -534,87 +537,59 @@ def remove_mail_domain(group: Group):
             group.id,
             group.name,
         )
-
-    return render_template(
-        "admin/group_affiliation_management.html",
-        academy_form=AcademyForm(formdata=None),
-        mail_domain_form=MailDomainForm(formdata=None),
-        group=group,
-        codaca=CODACA,
-    )
+    return redirect(url_for("admin.affiliation_management", group=group))
 
 
 @bp.route("/admin/excluded-users/<group:group>", methods=["GET", "POST"])
 @admin_needed
 def manage_excluded_users(group: Group):
-    form = UserExclusionForm(request.form)
+    """Display and manage the group's exclusion list."""
+    form = UserExclusionForm()
 
-    if request.method == "GET":
-        excluded_users_page = get_excluded_users_paginate(group, per_page=PER_PAGE)
-        return render_template(
-            "admin/group_excluded_users.html",
-            form=form,
-            group=group,
-            excluded_users_page=excluded_users_page,
-            add_members=False,
-            excluded_users_mode=True,
-        )
+    if form.validate_on_submit():
+        user = User.get_user_by_email(form.search.data.lower())
+        if user is None:
+            flash(_("L'utilisateur recherché n'existe pas"), "error")
+        elif user in group.excluded_users:
+            flash(_("L'utilisateur est déjà dans la liste"), "error")
+        else:
+            group.excluded_users.append(user)
+            db.session.commit()
+            current_app.logger.info(
+                "%s a été ajouté à la liste d'exclusion du groupe %s %s",
+                user.email,
+                group.id,
+                group.name,
+            )
+        return redirect(url_for("admin.manage_excluded_users", group=group))
 
-    if not form.validate():
-        excluded_users_page = get_excluded_users_paginate(group, per_page=PER_PAGE)
+    if form.is_submitted():
         flash(_("Le formulaire contient des erreurs"), "error")
-        return render_template(
-            "admin/group_excluded_users.html",
-            form=form,
-            group=group,
-            excluded_users_page=excluded_users_page,
-            add_members=False,
-            excluded_users_mode=True,
-        )
 
-    email = form.data["search"]
-    user = User.get_user_by_email(email)
-    current_app.logger.warning(email)
-    current_app.logger.warning(user)
-    if user not in group.excluded_users:
-        group.excluded_users.append(user)
-        db.session.commit()
-    else:
-        flash(_("L'utilisateur est déjà pas dans la liste"), "error")
-    excluded_users_page = get_excluded_users_paginate(group, per_page=PER_PAGE)
     return render_template(
         "admin/group_excluded_users.html",
         form=form,
         group=group,
-        excluded_users_page=excluded_users_page,
+        excluded_users_page=get_excluded_users_paginate(group, per_page=PER_PAGE),
         add_members=False,
         excluded_users_mode=True,
+        confirm_form=ConfirmForm(),
     )
 
 
-@bp.route("/admin/excluded-users/<group:group>/<user:user>")
+@bp.route("/admin/excluded-users/<group:group>/<user:user>", methods=["POST"])
 @admin_needed
 def remove_excluded_users(group: Group, user: User):
-    form = UserExclusionForm(request.form)
-
+    """Remove a user from the group's exclusion list."""
     if user not in group.excluded_users:
         flash(_("L'utilisateur n'est pas dans la liste"), "error")
     else:
         group.excluded_users.remove(user)
         db.session.commit()
         current_app.logger.info(
-            "%s a été retiré le la liste du groupe %s %s",
-            user.fullname,
+            "%s a été retiré de la liste d'exclusion du groupe %s %s",
+            user.email,
             group.id,
             group.name,
         )
-
-    excluded_users_page = get_excluded_users_paginate(group, per_page=PER_PAGE)
-    return render_template(
-        "admin/group_excluded_users.html",
-        form=form,
-        group=group,
-        excluded_users_page=excluded_users_page,
-        add_members=False,
-        excluded_users_mode=True,
-    )
+    return redirect(url_for("admin.manage_excluded_users", group=group))

@@ -1,9 +1,11 @@
+const visioCodeUrl = document.currentScript.dataset.visioCodeUrl
+
 document.addEventListener("DOMContentLoaded", () => {
     let buttons = document.getElementsByClassName("visio-code-button");
     for (let button of buttons){
         button.addEventListener("click", async (event) => {
             let visioCodeInput = document.getElementById(event.target.dataset.fieldName)
-            const response = await fetch(window.visioCodeUrl, {
+            const response = await fetch(visioCodeUrl, {
                 method: "GET",
                 headers: {
                     "Content-Type": "application/json"
@@ -19,13 +21,28 @@ document.addEventListener("DOMContentLoaded", () => {
     const needConfirm = document.getElementsByClassName("need-confirm");
     const modal = document.querySelector("#delegate-confirmation");
     const form = document.getElementById("meeting-form");
-    needConfirm[0].addEventListener("click", (event) => {
+    if (needConfirm[0]) {
+        needConfirm[0].addEventListener("click", (event) => {
         event.preventDefault();
         window.dsfr(modal).modal.disclose();
-    });
+        });
+    };
+
     const modalValidation = document.getElementsByClassName("delegate-confirm");
-    modalValidation[0].addEventListener("click", (event) => {
+    if (modalValidation[0]) {
+        modalValidation[0].addEventListener("click", (event) => {
         event.preventDefault();
         form.submit();
+        });
+    };
+
+});
+
+const generateButtons = document.querySelectorAll(".js-generate-button");
+generateButtons.forEach((button) => {
+    const fieldName = button.dataset.fieldName;
+    const passwordField = document.getElementById(fieldName);
+    button.addEventListener("click", (e) => {
+        if (passwordField) {passwordField.value=generatePassWord(10)};
     });
 });

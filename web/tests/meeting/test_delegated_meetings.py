@@ -4,6 +4,7 @@ from datetime import date
 from b3desk.models import db
 from b3desk.models.meetings import MeetingFiles
 from flask import url_for
+from tests.helpers import form_with_action
 
 
 def test_delegated_meetings_visibility_on_welcome_page(
@@ -204,7 +205,8 @@ def test_maximum_delegate_number_limit(
     assert len(smtpd.messages) == 0
     client_app.app.config["MAXIMUM_MEETING_DELEGATES"] = 1
     response = client_app.get(f"/meeting/manage-delegation/{meeting.id}", status=200)
-    form = response.form
+    forms = response.forms
+    form = forms[0]
     form["search"] = "berenice@domain.tld"
     response = form.submit()
     assert (
@@ -214,7 +216,8 @@ def test_maximum_delegate_number_limit(
     assert user_2 in meeting.get_all_delegates
     assert len(smtpd.messages) == 1
     response = client_app.get(f"/meeting/manage-delegation/{meeting.id}", status=200)
-    form = response.form
+    forms = response.forms
+    form = forms[0]
     form["search"] = "charlie@domain.tld"
     response = form.submit()
     assert (
@@ -253,7 +256,8 @@ def test_add_delegate_who_is_already_delegate(
     """Test that there is a flash message when adding a delegate aready delegate."""
     assert len(smtpd.messages) == 0
     response = client_app.get(f"/meeting/manage-delegation/{meeting.id}", status=200)
-    form = response.form
+    forms = response.forms
+    form = forms[0]
     form["search"] = "berenice@domain.tld"
     response = form.submit()
     assert (
@@ -264,7 +268,8 @@ def test_add_delegate_who_is_already_delegate(
     assert len(smtpd.messages) == 1
 
     response = client_app.get(f"/meeting/manage-delegation/{meeting.id}", status=200)
-    form = response.form
+    forms = response.forms
+    form = forms[0]
     form["search"] = "berenice@domain.tld"
     response = form.submit()
     assert ("warning", "L'utilisateur est déjà délégataire") in response.flashes
@@ -286,6 +291,9 @@ def test_owner_can_remove_delegation(
     assert len(smtpd.messages) == 0
     response = client_app.get(f"/meeting/manage-delegation/{meeting.id}", status=200)
     form = response.form
+    print(form)
+    forms = response.forms
+    print(forms)
     form["search"] = "berenice@domain.tld"
     response = form.submit()
     assert (
@@ -294,7 +302,9 @@ def test_owner_can_remove_delegation(
     ) in response.flashes
     assert user_2 in meeting.get_all_delegates
     assert len(smtpd.messages) == 1
-    response = client_app.get(f"/meeting/remove-delegation/{meeting.id}/2", status=302)
+    response = form_with_action(
+        response, f"/meeting/remove-delegation/{meeting.id}/2"
+    ).submit(status=302)
     assert (
         "success",
         "L'utilisateur a été retiré des délégataires",
@@ -316,18 +326,25 @@ def test_flash_message_when_delete_wrong_delegation(
     user_2,
 ):
     """Test there is a flash message when owner delete a wrong delegation."""
-    response = client_app.get(f"/meeting/remove-delegation/{meeting.id}/2")
+    response = client_app.post(f"/meeting/remove-delegation/{meeting.id}/2")
     assert (
         "error",
         "L'utilisateur ne fait pas partie des délégataires",
     ) in response.flashes
 
 
+def test_remove_delegation_rejects_get(
+    client_app, authenticated_user, user, meeting, bbb_response, user_2
+):
+    """Test that a GET request cannot remove a delegate."""
+    client_app.get(f"/meeting/remove-delegation/{meeting.id}/2", status=405)
+
+
 def test_delegate_cannot_remove_delegation(
     client_app, authenticated_user, user, meeting_1_user_2, bbb_response, user_2
 ):
     """Test that delegate cannot remove delegation."""
-    client_app.get(f"/meeting/remove-delegation/{meeting_1_user_2.id}/1", status=403)
+    client_app.post(f"/meeting/remove-delegation/{meeting_1_user_2.id}/1", status=403)
     assert user in meeting_1_user_2.get_all_delegates
 
 

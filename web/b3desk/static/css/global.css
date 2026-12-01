@@ -167,12 +167,13 @@ form.delete {
   bottom: calc(2rem/2);
 }
 
-#addDomain .fr-btn::before {
-  mask-image: url("../dsfr-v1.14.0/icons/system/add-circle-line.svg");
+#addMailDomain .fr-btn::before {
+  mask-image: url("../vendor/dsfr/icons/system/add-circle-line.svg");
 }
 
-#addUser .fr-btn::before {
-  mask-image: url("../dsfr-v1.14.0/icons/user/user-add-fill.svg");
+#addUser .fr-btn::before,
+#delegationSearchForm .fr-btn::before {
+  mask-image: url("../vendor/dsfr/icons/user/user-add-fill.svg");
 }
 
 .delegated-icon::before {
@@ -343,6 +344,27 @@ color: #000091;  }
 #iframe-poll {
   width: 100%;
   min-height: 400px;
+  border: none;
+}
+
+.documentation-video {
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+
+.bordered-table, .bordered-table th, .bordered-table td {
+  padding: 10px;
+  border: 1px solid black;
+  border-collapse: collapse;
+}
+
+.recording-row {
+  background-color: white;
+}
+
+.align-middle {
+  vertical-align: middle;
 }
 
 @media only screen and (max-width : 992px) {
@@ -445,8 +467,8 @@ This is a fix until we deal with the update.
 }
 
 .fr-btn--visio.fr-icon-live-line[target="_blank"]::after {
-  mask-image: url("../dsfr-v1.14.0/icons/media/live-line.svg");
-  mask-image: url("../dsfr-v1.14.0/icons/media/live-line.svg");
+  mask-image: url("../vendor/dsfr/icons/media/live-line.svg");
+  mask-image: url("../vendor/dsfr/icons/media/live-line.svg");
 }
 
 .list-meeting-rooms-title {

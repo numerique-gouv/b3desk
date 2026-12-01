@@ -1,6 +1,9 @@
+import pytest
 from b3desk.commands import bp
 from b3desk.join import create_bbb_meeting
 from b3desk.models import db
+
+from tests.helpers import form_with_action
 
 
 def test_add_group_members_displays_users(
@@ -234,7 +237,6 @@ def test_welcome_page_displays_file_sharing_icon_according_to_owner_ability_with
     authenticated_user,
 ):
     """Test that welcome page displays file sharing icon according to owner ability with file sharing setting True."""
-    user.admin = True
     user.admin = True
     group.members.append(user)
     group_2.members.append(user_2)
@@ -596,9 +598,8 @@ def test_admin_can_remove_domain_in_group(client_app, group, user, authenticated
     group.academic_codes.append("001")
     db.session.commit()
     assert group.academic_codes == ["001"]
-    client_app.get(
-        "/admin/remove-academy/1", params={"academic_code": "001"}, status=200
-    )
+    res = client_app.get("/admin/affiliation/1", status=200)
+    form_with_action(res, "/admin/remove-academy/1").submit(status=302)
     assert group.academic_codes == []
 
 
@@ -653,9 +654,8 @@ def test_admin_can_remove_mail_domain_in_group(
     group.mail_domains.append("domain.tld")
     db.session.commit()
     assert group.mail_domains == ["domain.tld"]
-    client_app.get(
-        "/admin/remove-mail-domain/1", params={"mail_domain": "domain.tld"}, status=200
-    )
+    res = client_app.get("/admin/affiliation/1", status=200)
+    form_with_action(res, "/admin/remove-mail-domain/1").submit(status=302)
     assert group.mail_domains == []
 
 
@@ -666,7 +666,7 @@ def test_admin_can_add_excluded_user_in_group(
     user.admin = True
     db.session.commit()
     res = client_app.get("/admin/excluded-users/1", status=200)
-    form = res.form
+    form = res.forms["addUser"]
     form["search"] = user_2.email
     form.submit()
     assert group.excluded_users == [user_2]
@@ -679,7 +679,7 @@ def test_add_excluded_user_in_group_with_form_error(
     user.admin = True
     db.session.commit()
     res = client_app.get("/admin/excluded-users/1", status=200)
-    form = res.form
+    form = res.forms["addUser"]
     form["search"] = ""
     res = form.submit()
     assert ("error", "Le formulaire contient des erreurs") in res.flashes
@@ -693,10 +693,10 @@ def test_admin_cannot_add_excluded_user_already_excluded(
     group.excluded_users.append(user_2)
     db.session.commit()
     res = client_app.get("/admin/excluded-users/1", status=200)
-    form = res.form
+    form = res.forms["addUser"]
     form["search"] = user_2.email
     res = form.submit()
-    assert ("error", "L'utilisateur est déjà pas dans la liste") in res.flashes
+    assert ("error", "L'utilisateur est déjà dans la liste") in res.flashes
 
 
 def test_admin_remove_excluded_user_in_group(
@@ -707,7 +707,8 @@ def test_admin_remove_excluded_user_in_group(
     group.excluded_users.append(user_2)
     db.session.commit()
     assert group.excluded_users == [user_2]
-    client_app.get("/admin/excluded-users/1/2", status=200)
+    res = client_app.get("/admin/excluded-users/1", status=200)
+    form_with_action(res, "/admin/excluded-users/1/2").submit(status=302)
     assert group.excluded_users == []
 
 
@@ -717,5 +718,34 @@ def test_admin_cannot_remove_not_excluded_user_from_excluded_users_list(
     """Test admin cannot remove not excluded user from excluded users list."""
     user.admin = True
     db.session.commit()
-    res = client_app.get("/admin/excluded-users/1/2", status=200)
+    res = client_app.post("/admin/excluded-users/1/2", status=302)
     assert ("error", "L'utilisateur n'est pas dans la liste") in res.flashes
+
+
+def test_admin_cannot_exclude_unknown_user(client_app, group, user, authenticated_user):
+    """Test admin is warned when the excluded e-mail matches no user."""
+    user.admin = True
+    db.session.commit()
+    res = client_app.get("/admin/excluded-users/1", status=200)
+    form = res.forms["addUser"]
+    form["search"] = "unknown@domain.tld"
+    res = form.submit(status=302)
+    assert ("error", "L'utilisateur recherché n'existe pas") in res.flashes
+    assert group.excluded_users == []
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "/admin/remove-academy/1",
+        "/admin/remove-mail-domain/1",
+        "/admin/excluded-users/1/2",
+    ],
+)
+def test_removal_routes_refuse_get_requests(
+    client_app, group, user, user_2, authenticated_user, url
+):
+    """Test removal routes only accept POST requests."""
+    user.admin = True
+    db.session.commit()
+    client_app.get(url, status=405)

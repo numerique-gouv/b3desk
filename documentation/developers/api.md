@@ -70,6 +70,33 @@ On peut tester le bon fonctionnement de l'API comme ceci (*en renseignant au pr�
 curl -s -H "Authorization:Bearer $TOKEN" https://example.tld/api/meetings
 ```
 
+### Utiliser l'API en local (développement)
+
+En développement local, le serveur d'identité est le Keycloak fourni par `docker-compose.override.yml`, avec un client `bbb-visio` (voir [CONTRIBUTING.md](../../CONTRIBUTING.md) pour les comptes de test disponibles).
+
+Ce client doit avoir un mapper d'audience configuré dans Keycloak, sans quoi l'API répond `401` (voir la section [Mauvaise audience du jeton](#mauvaise-audience-du-jeton) ci-dessous) :
+
+- Clients → `bbb-visio` → Mappers → Create
+- Name: `bbb-visio-audience`
+- Mapper Type: `Audience`
+- Included Custom Audience: `bbb-visio`
+
+Récupérer un jeton via le grant `password` (compte de test `bbb-visio-user` / `Pa55w0rd`) :
+```bash
+export TOKEN=$(curl -s -X POST http://keycloak.localhost:8080/auth/realms/apps/protocol/openid-connect/token \
+    -d grant_type=password -d client_id=bbb-visio \
+    -d client_secret=e873443f-47cd-43a4-bae1-07ee1ade68c6 \
+    -d username=bbb-visio-user -d password=Pa55w0rd -d scope=openid \
+    | python3 -c "import sys,json; print(json.load(sys.stdin)['access_token'])")
+```
+
+Appeler l'API :
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" http://b3desk.localhost:5000/api/meetings
+```
+
+Le jeton expire après quelques minutes ; au-delà, il faut relancer la première commande pour en générer un nouveau.
+
 ### Problèmes de connexion
 
 #### Jeton manquant
@@ -78,11 +105,15 @@ Lorsque le jeton d'identification n'a pas été fourni dans la requête, l'API r
 
 #### Jeton expiré
 
-Lorsque le jeton est expiré, l'API retourne des codes d'erreur HTTP 403.
+Lorsque le jeton est expiré, l'API retourne des codes d'erreur HTTP 401.
+
+#### Fournisseur d'identité indisponible
+
+Lorsque le fournisseur d'identité ne peut pas vérifier le jeton, l'API retourne des codes d'erreur HTTP 503.
 
 #### Mauvaise audience du jeton
 
-Lorsque l'audience du jeton est incorrecte, l'API retourne des codes d'erreur 403.
+Lorsque l'audience du jeton est incorrecte, l'API retourne des codes d'erreur 401.
 Dans les faits il faut s'assurer que le paramètre `aud` du jeton contient bien l'ID client OIDC de l'application, définie dans le paramètre `OIDC_CLIENT_ID` de l'application, et prenant par défaut la valeur `bbb-visio`.
 On peut vérifier l'audience d'un token avec des outils tels que [jwt.io](https://jwt.io).
 

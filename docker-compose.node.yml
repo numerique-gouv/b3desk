@@ -1,0 +1,9 @@
+services:
+  node:
+    image: 'node:24.22.3'
+    user: 'node'
+    working_dir: /home/node/app
+    volumes:
+      - ./:/home/node/app
+    entrypoint: ['npx', '--yes', 'corepack@0.36.0', 'pnpm']
+    command: ['install']

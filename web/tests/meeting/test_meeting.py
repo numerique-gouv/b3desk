@@ -7,6 +7,7 @@ from unittest import mock
 from urllib.parse import parse_qs
 from urllib.parse import urlparse
 
+import pytest
 from b3desk.endpoints.bbb_callback import get_recording_status_callback_url
 from b3desk.join import get_meeting_secret_key
 from b3desk.join import get_quick_meeting_secret_key
@@ -28,6 +29,7 @@ from b3desk.models.meetings import unique_visio_code_generation
 from b3desk.models.meetings import visio_code_exists
 from b3desk.models.roles import Role
 from flask import url_for
+from tests.helpers import form_with_action
 
 
 def test_show_meeting_recording(client_app, authenticated_user, meeting, bbb_response):
@@ -182,6 +184,23 @@ def test_save_existing_meeting_not_running(
     assert (
         f"Meeting meeting {meeting.id} was updated by alice@domain.tld. Updated fields : {data}\n"
         in caplog.text
+    )
+
+
+def test_save_existing_meeting_escapes_meeting_name_in_flash_message(
+    client_app, authenticated_user, meeting, mock_meeting_is_not_running
+):
+    """The meeting name is escaped in the confirmation message."""
+    meeting.name = "<script>alert(1)</script>"
+    db.session.commit()
+
+    res = client_app.get(f"/meeting/edit/{meeting.id}")
+    res = res.forms[0].submit().follow()
+
+    assert "<script>alert(1)</script>" not in res.text
+    assert (
+        "&lt;script&gt;alert(1)&lt;/script&gt; modifications prises en compte"
+        in res.text
     )
 
 
@@ -661,6 +680,7 @@ def test_create_with_only_a_default_file(
     assert mocked_background_upload.called
 
 
+@pytest.mark.time_machine(datetime.datetime(2025, 1, 1), tick=False)
 def test_create_with_files(
     client_app,
     meeting,
@@ -954,7 +974,8 @@ def test_delete_meeting(client_app, authenticated_user, meeting, bbb_response):
         db.select(db.func.count()).select_from(MeetingSecretKey)
     ) == len(Role)
 
-    res = client_app.post(f"/meeting/{meeting.id}/delete")
+    res = client_app.get("/welcome")
+    res = form_with_action(res, f"/meeting/{meeting.id}/delete").submit()
     assert ("success", "Élément supprimé") in res.flashes
     assert db.session.scalar(db.select(db.func.count()).select_from(Meeting)) == 0
     assert (
@@ -1240,6 +1261,41 @@ def test_create_meeting_with_wrong_PIN(
     res.mustcontain("Ce code PIN est déjà utilisé")
 
 
+def test_create_meeting_ignores_submitted_id(
+    client_app, authenticated_user, mock_meeting_is_not_running
+):
+    """Test that a client cannot choose the id of the meeting it creates."""
+    res = client_app.get("/meeting/new")
+    res.forms[0]["name"] = "Mon meeting de test"
+    fields = [*res.forms[0].submit_fields(), ("id", "4242")]
+    client_app.post("/meeting/new", fields, status=302)
+
+    meeting = db.session.scalar(db.select(Meeting))
+    assert meeting.id != 4242
+
+
+def test_edit_meeting_pin_uniqueness_ignores_submitted_id(
+    client_app,
+    meeting,
+    meeting_2,
+    authenticated_user,
+    mock_meeting_is_not_running,
+):
+    """Test that a submitted id does not let a meeting take the PIN of another one."""
+    client_app.app.config["ENABLE_PIN_MANAGEMENT"] = True
+
+    res = client_app.get(f"/meeting/edit/{meeting.id}")
+    res.forms[0]["voiceBridge"] = meeting_2.voiceBridge
+    fields = [
+        *(field for field in res.forms[0].submit_fields() if field[0] != "id"),
+        ("id", str(meeting_2.id)),
+    ]
+    res = client_app.post(f"/meeting/edit/{meeting.id}", fields)
+
+    res.mustcontain("Ce code PIN est déjà utilisé")
+    assert meeting.voiceBridge == "111111111"
+
+
 def test_generate_existing_pin(
     client_app,
     meeting,
@@ -1256,14 +1312,16 @@ def test_generate_existing_pin(
     # Mock returns existing PINs first, then a free one
     # Fixtures use: 111111111, 111111112, 111111113 (meetings) and 511111111 (shadow)
     mocker.patch(
-        "b3desk.models.meetings.random.randint",
-        side_effect=[111111111, 111111112, 111111113, 222222222],
+        "b3desk.models.meetings.generate_random_pin",
+        side_effect=["111111111", "111111112", "111111113", "222222222"],
     )
     res = client_app.get("/meeting/new")
     res.mustcontain("222222222")
 
 
-def test_edit_meeting_without_change_anything(client_app, meeting, authenticated_user):
+def test_edit_meeting_without_change_anything(
+    client_app, meeting, authenticated_user, mock_meeting_is_not_running
+):
     """Test that meeting can be saved without making any changes."""
     res = client_app.get(f"/meeting/edit/{meeting.id}", status=200)
     res = res.forms[0].submit()
@@ -1297,7 +1355,6 @@ def test_delete_old_voiceBridges_with_form(
     mock_meeting_is_not_running,
     bbb_response,
     user,
-    iam_token,
     iam_server,
     iam_user,
 ):
@@ -1321,20 +1378,14 @@ def test_delete_old_voiceBridges_with_form(
     time_machine.move_to(one_year_after)
 
     with client_app.session_transaction() as session:
-        session["access_token"] = iam_token.access_token
-        session["access_token_expires_at"] = ""
-        session["current_provider"] = "default"
         session["id_token"] = ""
-        session["id_token_jwt"] = ""
-        session["last_authenticated"] = "true"
-        session["last_session_refresh"] = time.time()
+        session["last_authenticated"] = time.time()
         session["userinfo"] = {
             "email": "alice@domain.tld",
             "family_name": "Cooper",
             "given_name": "Alice",
             "preferred_username": "alice",
         }
-        session["refresh_token"] = ""
 
     iam_server.login(iam_user)
     iam_server.consent(iam_user)
@@ -1592,6 +1643,19 @@ def test_get_role_for_quick_meeting_invalid_secret_key(client_app):
     """get_role must return None for a secret key matching no role of a quick meeting."""
     quick_meeting = get_quick_meeting_from_meeting_id()
     assert get_role(quick_meeting, "invalid-secret-key") is None
+
+
+@pytest.mark.parametrize("secret_key", [None, "", "clé-invalide"])
+def test_get_role_unusual_secret_key(client_app, meeting, secret_key):
+    """get_role must return None for a missing or non-ASCII secret key."""
+    meeting_secret_key = db.session.scalars(
+        db.select(MeetingSecretKey).where(MeetingSecretKey.meeting_id == meeting.id)
+    ).first()
+    meeting_secret_key.legacy_secret_keys = ["old-hash"]
+    db.session.commit()
+
+    assert get_role(meeting, secret_key) is None
+    assert get_role(get_quick_meeting_from_meeting_id(), secret_key) is None
 
 
 def test_url_for_role_returns_none_without_secret_key(client_app, meeting):

@@ -15,9 +15,11 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from babel import Locale
+from cachelib.file import FileSystemCache
 from celery import Celery
 from celery import Task
 from flask import Flask
+from flask import g
 from flask import has_app_context
 from flask import has_request_context
 from flask import redirect
@@ -28,15 +30,17 @@ from flask_babel import Babel
 from flask_babel import get_locale
 from flask_caching import Cache
 from flask_migrate import Migrate
-from flask_pyoidc import OIDCAuthentication
+from flask_session import Session
 from flask_wtf.csrf import CSRFError
 from flask_wtf.csrf import CSRFProtect
 from jinja2 import StrictUndefined
 from packaging.version import Version
+from redis import Redis
 
 from b3desk.settings import MainSettings
 from b3desk.utils import is_rie
 
+from .oidc import OIDCOAuth
 from .utils import SignedConverter
 from .utils import enum_converter
 from .utils import model_converter
@@ -47,8 +51,9 @@ LANGUAGES = ["fr", "en"]
 
 babel = Babel()
 cache = Cache()
+server_session = Session()
 csrf = CSRFProtect()
-auth = OIDCAuthentication({"default": None, "attendee": None})
+oauth = OIDCOAuth()
 migrate = Migrate()
 
 
@@ -65,11 +70,21 @@ def setup_configuration(app, config=None):
 
     config_obj = MainSettings(**config) if config else MainSettings()
     app.config.from_object(config_obj)
+    app.extensions["b3desk_settings_fields_set"] = config_obj.model_fields_set
 
     # Flask reads the FLASK_DEBUG environment var
     # This avoids the app.debug parameter to be overwritten by configuration defaults
     if debug:
         app.debug = True
+
+
+def redis_url(app):
+    """Return REDIS_URL as a full URL, adding the redis:// scheme when it is missing."""
+    url = app.config["REDIS_URL"]
+    if not url or "://" in url:
+        return url
+
+    return f"redis://{url}"
 
 
 def setup_celery(app):
@@ -84,8 +99,8 @@ def setup_celery(app):
 
     app.config.from_mapping(
         CELERY={
-            "broker_url": f"redis://{app.config['REDIS_URL']}",
-            "result_backend": f"redis://{app.config['REDIS_URL']}",
+            "broker_url": redis_url(app),
+            "result_backend": redis_url(app),
             "imports": ("b3desk.tasks",),
             "task_always_eager": app.testing,
             "task_ignore_result": True,
@@ -106,11 +121,9 @@ def setup_cache(app):
         config = None
 
     elif app.config.get("REDIS_URL"):
-        host, port = app.config.get("REDIS_URL").split(":")
         config = {
             "CACHE_TYPE": "RedisCache",
-            "CACHE_REDIS_HOST": host,
-            "CACHE_REDIS_PORT": port,
+            "CACHE_REDIS_URL": redis_url(app),
         }
 
     else:
@@ -120,6 +133,38 @@ def setup_cache(app):
         }
 
     cache.init_app(app, config=config)
+
+
+def setup_session(app):
+    """Store session data server-side (Redis or FileSystem) so the cookie only holds an id."""
+    if not app.config.get("SESSION_TYPE"):
+        if app.config.get("REDIS_URL"):
+            app.config["SESSION_TYPE"] = "redis"
+            app.config["SESSION_REDIS"] = Redis.from_url(redis_url(app))
+
+        else:
+            app.config["SESSION_TYPE"] = "cachelib"
+            app.config["SESSION_CACHELIB"] = FileSystemCache("/tmp/flask-session")
+
+    app.config.setdefault("SESSION_PERMANENT", False)
+    app.config["SESSION_REFRESH_EACH_REQUEST"] = False
+    server_session.init_app(app)
+
+    from flask import session
+
+    @app.before_request
+    def remember_authentication_time():
+        g.last_authenticated = session.get("last_authenticated")
+
+    @app.after_request
+    def regenerate_session_id(response):
+        """Give the session a new id and a new CSRF token when the user logs in or out."""
+        if session.get("last_authenticated") == g.get("last_authenticated"):
+            return response
+
+        session.pop(app.config["WTF_CSRF_FIELD_NAME"], None)
+        app.session_interface.regenerate(session)
+        return response
 
 
 def setup_sentry(app):  # pragma: no cover
@@ -153,33 +198,12 @@ def load_toml_log_config(path: str):
 
 
 def setup_logging(app):
-    """Configure application logging to file or console based on environment."""
+    """Configure application logging from LOG_CONFIG, or to the console."""
     if log_config := app.config.get("LOG_CONFIG"):
         if payload := load_toml_log_config(log_config):
             dictConfig(payload)
         else:
             fileConfig(log_config, disable_existing_loggers=False)
-
-    elif not app.debug and not app.testing:
-        dictConfig(
-            {
-                "version": 1,
-                "disable_existing_loggers": False,
-                "formatters": {
-                    "default": {
-                        "format": "[%(asctime)s] %(levelname)s in %(module)s: %(message)s",
-                    }
-                },
-                "handlers": {
-                    "wsgi": {
-                        "class": "logging.handlers.WatchedFileHandler",
-                        "filename": "/var/log/b3desk.log",
-                        "formatter": "default",
-                    }
-                },
-                "root": {"level": "INFO", "handlers": ["wsgi"]},
-            }
-        )
 
     elif not app.testing:
         dictConfig(
@@ -194,11 +218,14 @@ def setup_logging(app):
                 "handlers": {
                     "console": {
                         "class": "logging.StreamHandler",
-                        "stream": "ext://sys.stdout",
+                        "stream": "ext://sys.stderr",
                         "formatter": "default",
                     }
                 },
-                "root": {"level": "DEBUG", "handlers": ["console"]},
+                "root": {
+                    "level": "DEBUG" if app.debug else "INFO",
+                    "handlers": ["console"],
+                },
             }
         )
 
@@ -300,9 +327,8 @@ def setup_flask(app):
 def setup_error_pages(app):
     """Register HTTP error handlers for common error codes."""
     from flask import flash
-    from flask import g
     from flask import jsonify
-    from flask_babel import lazy_gettext as _
+    from flask_babel import gettext as _
     from webdav3.exceptions import WebDavException
 
     from b3desk.nextcloud import is_nextcloud_unavailable_error
@@ -394,10 +420,8 @@ def setup_debug_host_redirect(app):
 def setup_user_session(app):
     """Initialize g.user on each request based on authentication status."""
     from flask import flash
-    from flask import g
     from flask import session
-    from flask_babel import lazy_gettext as _
-    from flask_pyoidc.user_session import UserSession
+    from flask_babel import gettext as _
 
     from b3desk import session as b3desk_session
     from b3desk.models.users import get_or_create_user
@@ -409,65 +433,110 @@ def setup_user_session(app):
             return None
 
         try:
-            user_session = UserSession(session)
-            info = user_session.userinfo
-            g.user = get_or_create_user(info)
+            userinfo = session["userinfo"]
+            g.user = get_or_create_user(userinfo)
         except (KeyError, TypeError) as exc:
             app.logger.error("Could not build a user from the OIDC claims: %s", exc)
-            b3desk_session.clear_user_session()
+            b3desk_session.clear_userinfo()
             flash(_("Votre session est invalide, merci de vous reconnecter."), "error")
             return redirect(url_for("public.home"))
 
 
-def setup_oidc(app):
-    """Configure OpenID Connect authentication for users and attendees."""
-    from flask_pyoidc.provider_configuration import ClientMetadata
-    from flask_pyoidc.provider_configuration import ProviderConfiguration
-
-    with app.app_context():
-        logout_url = url_for("public.logout", _external=True)
-
-    user_provider_configuration = ProviderConfiguration(
-        issuer=app.config["OIDC_ISSUER"],
-        userinfo_http_method=app.config["OIDC_USERINFO_HTTP_METHOD"],
-        client_metadata=ClientMetadata(
-            client_id=app.config["OIDC_CLIENT_ID"],
-            client_secret=app.config["OIDC_CLIENT_SECRET"],
-            token_endpoint_auth_method=app.config["OIDC_CLIENT_AUTH_METHOD"],
-            introspection_endpoint_auth_method=app.config[
-                "OIDC_INTROSPECTION_AUTH_METHOD"
-            ],
-            post_logout_redirect_uris=[logout_url],
-        ),
-        auth_request_params={"scope": app.config["OIDC_SCOPES"]},
+def setup_authlib(app):
+    """Configure OpenID Connect authentication for organizers and attendees."""
+    oauth.register(
+        "default",
+        client_id=app.config["OIDC_CLIENT_ID"],
+        client_secret=app.config["OIDC_CLIENT_SECRET"],
+        token_endpoint_auth_method=app.config["OIDC_CLIENT_AUTH_METHOD"],
+        server_metadata_url=f"{app.config['OIDC_ISSUER'].rstrip('/')}/.well-known/openid-configuration",
+        client_kwargs={"scope": app.config["OIDC_SCOPES"], "default_timeout": 5},
     )
-    attendee_provider_configuration = ProviderConfiguration(
-        issuer=app.config.get("OIDC_ATTENDEE_ISSUER"),
-        userinfo_http_method=app.config.get("OIDC_ATTENDEE_USERINFO_HTTP_METHOD"),
-        client_metadata=ClientMetadata(
-            client_id=app.config.get("OIDC_ATTENDEE_CLIENT_ID"),
-            client_secret=app.config.get("OIDC_ATTENDEE_CLIENT_SECRET"),
-            token_endpoint_auth_method=app.config.get(
-                "OIDC_ATTENDEE_CLIENT_AUTH_METHOD"
-            ),
-            introspection_endpoint_auth_method=app.config.get(
-                "OIDC_ATTENDEE_INTROSPECTION_AUTH_METHOD"
-            ),
-            post_logout_redirect_uris=[logout_url],
-        ),
-        auth_request_params={"scope": app.config["OIDC_ATTENDEE_SCOPES"]},
+    oauth.register(
+        "attendee",
+        client_id=app.config["OIDC_ATTENDEE_CLIENT_ID"],
+        client_secret=app.config["OIDC_ATTENDEE_CLIENT_SECRET"],
+        token_endpoint_auth_method=app.config["OIDC_ATTENDEE_CLIENT_AUTH_METHOD"],
+        server_metadata_url=f"{app.config['OIDC_ATTENDEE_ISSUER'].rstrip('/')}/.well-known/openid-configuration",
+        client_kwargs={
+            "scope": app.config["OIDC_ATTENDEE_SCOPES"],
+            "default_timeout": 5,
+        },
     )
 
-    # This is a hack to be able to initialize flask-oidc in two steps
-    # https://github.com/zamzterz/Flask-pyoidc/issues/171
-    auth._provider_configurations = {
-        "default": user_provider_configuration,
-        "attendee": attendee_provider_configuration,
-    }
-    try:
-        auth.init_app(app)
-    except Exception as exc:  # noqa: BLE001
-        app.logger.error("OIDC service is not ready: %s", exc)
+    oauth.init_app(app)
+
+
+def setup_secure_headers(app):
+    from urllib.parse import urlsplit
+
+    from flask import Response
+    from flask import g
+    from secure import ContentSecurityPolicy
+    from secure import Secure
+    from secure import StrictTransportSecurity
+    from secure import XFrameOptions
+
+    def base_url(url):
+        if url:
+            split_url = urlsplit(url)
+        else:
+            return None
+        return f"{split_url.scheme}://{split_url.netloc}"
+
+    enable_lasuite = app.config["ENABLE_LASUITENUMERIQUE"]
+    matomo_url = base_url(app.config["MATOMO_URL"])
+    bbb_url = base_url(app.config["BIGBLUEBUTTON_ENDPOINT"])
+    satisfaction_poll_url = base_url(app.config["SATISFACTION_POLL_URL"])
+    lasuite_numérique_url = "https://integration.lasuite.numerique.gouv.fr"
+
+    @app.after_request
+    def add_security_headers(response: Response) -> Response:
+        nc_locator = base_url(getattr(g.get("user"), "nc_locator", None))
+
+        csp = (
+            ContentSecurityPolicy()
+            .frame_ancestors("'self'")
+            .default_src("'self'")
+            .script_src("'self'")
+            .frame_src("'self'")
+            .frame_src("https://podeduc.apps.education.fr")
+            .img_src("'self'")
+            # Inline images: CaptchEtat (base64 PNG) and SVGs on the welcome page.
+            .img_src("data:")
+            .connect_src("'self'")
+            .font_src("'self'")
+            .style_src("'self'")
+            # Third-party scripts inject inline styles: La Suite gaufre and the
+            # Nextcloud file picker add <style> elements, CaptchEtat adds style
+            # attributes.
+            .style_src("'unsafe-inline'")
+        )
+
+        if nc_locator:
+            csp.connect_src(nc_locator)
+        if matomo_url:
+            csp.connect_src(matomo_url).script_src(matomo_url).img_src(matomo_url)
+        if satisfaction_poll_url:
+            csp.frame_src(satisfaction_poll_url)
+        if enable_lasuite:
+            (
+                csp.img_src(lasuite_numérique_url)
+                .script_src(lasuite_numérique_url)
+                .connect_src(lasuite_numérique_url)
+                .font_src(lasuite_numérique_url)
+                .style_src(lasuite_numérique_url)
+            )
+        if bbb_url:
+            csp.img_src(bbb_url)
+
+        Secure(
+            csp=csp,
+            hsts=StrictTransportSecurity().max_age(63072000),
+            xfo=XFrameOptions().sameorigin(),
+        ).set_headers(response)
+
+        return response
 
 
 def create_app(test_config=None, authentication=True):
@@ -477,6 +546,7 @@ def create_app(test_config=None, authentication=True):
     sentry_sdk = setup_sentry(app)
     try:
         setup_cache(app)
+        setup_session(app)
         setup_logging(app)
         setup_i18n(app)
         setup_csrf(app)
@@ -487,15 +557,13 @@ def create_app(test_config=None, authentication=True):
         setup_error_pages(app)
         setup_endpoints(app)
         if authentication:
-            setup_oidc(app)
+            setup_authlib(app)
         setup_debug_host_redirect(app)
         setup_user_session(app)
+        setup_secure_headers(app)
     except Exception as exc:  # pragma: no cover
         if sentry_sdk:
             sentry_sdk.capture_exception(exc)
         raise
-
-    # ensure the instance folder exists
-    Path(app.instance_path).mkdir(parents=True, exist_ok=True)
 
     return app
