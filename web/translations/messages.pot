@@ -1,13 +1,13 @@
-#: web/b3desk/__init__.py:391 web/b3desk/endpoints/meeting_files.py:138
+#: web/b3desk/__init__.py:373 web/b3desk/endpoints/meeting_files.py:138
 #: web/b3desk/endpoints/meeting_files.py:199
 #: web/b3desk/endpoints/meeting_files.py:306
-#: web/b3desk/endpoints/meeting_files.py:512
+#: web/b3desk/endpoints/meeting_files.py:513
 msgid ""
 "Le service de fichiers est temporairement indisponible. Veuillez "
 "réessayer dans quelques minutes."
 msgstr ""
 
-#: web/b3desk/__init__.py:462
+#: web/b3desk/__init__.py:444
 msgid "Votre session est invalide, merci de vous reconnecter."
 msgstr ""
 
@@ -157,7 +157,7 @@ msgstr ""
 msgid "150 caractères max"
 msgstr ""
 
-#: web/b3desk/forms.py:211 web/b3desk/models/meetings.py:461
+#: web/b3desk/forms.py:211 web/b3desk/models/meetings.py:475
 msgid "Bienvenue aux modérateurs"
 msgstr ""
 
@@ -314,27 +314,27 @@ msgstr ""
 msgid "Non disponible : aucun serveur SIP configuré (FQDN_SIP_SERVER)"
 msgstr ""
 
-#: web/b3desk/settings.py:714 web/b3desk/templates/meeting/list.html:5
+#: web/b3desk/settings.py:718 web/b3desk/templates/meeting/list.html:5
 msgid "Mes salles de réunion"
 msgstr ""
 
-#: web/b3desk/settings.py:718
+#: web/b3desk/settings.py:722
 msgid "Invitation à une réunion en ligne immédiate du Webinaire de l’Etat"
 msgstr ""
 
-#: web/b3desk/settings.py:731
+#: web/b3desk/settings.py:735
 msgid "Réunion improvisée"
 msgstr ""
 
-#: web/b3desk/settings.py:734
+#: web/b3desk/settings.py:738
 msgid " Lien Modérateur  "
 msgstr ""
 
-#: web/b3desk/settings.py:737
+#: web/b3desk/settings.py:741
 msgid " Lien Participant  "
 msgstr ""
 
-#: web/b3desk/settings.py:741
+#: web/b3desk/settings.py:745
 msgid ""
 "Bienvenue aux modérateurs. Pour inviter quelqu'un à cette réunion, "
 "envoyez-lui l'un de ces liens :"
@@ -594,16 +594,16 @@ msgstr ""
 msgid "⚠️ Les enregistrements de cette session seront traités par l'IA AlbertAPI"
 msgstr ""
 
-#: web/b3desk/models/meetings.py:440 web/b3desk/models/meetings.py:447
+#: web/b3desk/models/meetings.py:454 web/b3desk/models/meetings.py:461
 msgid "Ce code PIN est déjà utilisé"
 msgstr ""
 
-#: web/b3desk/models/meetings.py:454
+#: web/b3desk/models/meetings.py:468
 #, python-format
 msgid "la réunion de %(fullname)s"
 msgstr ""
 
-#: web/b3desk/models/meetings.py:456
+#: web/b3desk/models/meetings.py:470
 #, python-format
 msgid "Bienvenue dans la réunion de %(fullname)s"
 msgstr ""

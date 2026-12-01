@@ -14,7 +14,7 @@ nextcloud/conf/*
 web/conf/*
 web/logs/*
 web/upload/*
-web/instance/.env
+web/instance/
 
 .pytest_cache/
 .coverage
@@ -30,6 +30,7 @@ venv/
 docker-compose-web-auth-local.yml
 .env
 web.env
+web.env.dump*
 celery.env
 nextcloud.env
 web-ecoles.env
@@ -43,3 +44,6 @@ dev-*.env
 
 messages.mo
 .tox
+
+node_modules/*
+web/b3desk/static/vendor/
