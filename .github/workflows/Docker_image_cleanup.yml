@@ -1,0 +1,55 @@
+name: Docker image cleanup
+
+on:
+  pull_request:
+    types:
+      - closed
+  schedule:
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pull-request:
+    name: Delete the pull request image
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    permissions:
+      packages: write
+    steps:
+      - uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
+        with:
+          delete-tags: pr-${{ github.event.pull_request.number }}
+
+  registry:
+    name: Delete untagged, old commit and closed pull request images
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      packages: write
+      pull-requests: read
+    steps:
+      - name: List the open pull request tags
+        id: open
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tags=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 1000 --json number --jq 'map("pr-\(.number)") | join(",")')
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+
+      - uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
+        with:
+          delete-tags: pr-*
+          exclude-tags: ${{ steps.open.outputs.tags }}
+
+      - uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
+        with:
+          delete-untagged: true
+          delete-orphaned-images: true
+
+      - uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
+        with:
+          delete-tags: sha-*
+          keep-n-tagged: 10
