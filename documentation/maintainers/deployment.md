@@ -161,5 +161,6 @@ B3DESK_VERSION=pr-<ID> docker compose -f docker-compose.yml -f docker-compose.pr
 ```
 
 L'image construite porte alors le tag `pr-<ID>` sur le serveur, et ne remplace pas l'image `main`.
+La construction télécharge l'image `node` depuis Docker Hub, DSFR, Remix Icon et Dropzone depuis le registre npm, et CaptchEtat depuis `static.piste.gouv.fr` : le serveur doit pouvoir y accéder.
 
 Le fichier `run_webserver.sh` est lancé par le `Dockerfile` et migre la base de données automatiquement. Ces docker-compose de production et preproduction peuvent donc être utilisés pour une primo-installation, ou sur une instance existante.
