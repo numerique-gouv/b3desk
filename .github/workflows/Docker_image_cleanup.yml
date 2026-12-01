@@ -16,6 +16,9 @@ jobs:
     name: Delete the pull request image
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
+    concurrency:
+      group: Docker image-${{ github.ref }}
+      cancel-in-progress: true
     permissions:
       packages: write
     steps:
