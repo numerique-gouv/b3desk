@@ -102,16 +102,64 @@ Faire attention à ne pas mettre en cache les pages dynamiques de B3Desk.
 
 ## Lancement des conteneurs
 
-Enfin lorsque la bonne branche est chargée et que l’application est correctement configurée, on peut lancer les conteneurs avec les commandes suivantes :
+### Images
 
-```bash
-# En production
-docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build
+Les images de B3Desk sont publiées sur le [registre de conteneurs de GitHub](https://github.com/numerique-gouv/b3desk/pkgs/container/b3desk), avec les tags suivants :
 
-# En pré-production
-docker compose -f docker-compose.yml -f docker-compose.preprod.yml up --build
+| Tag | Contenu |
+|---|---|
+| `1.8.0` | La version 1.8.0. Ce tag ne change jamais. |
+| `1.8` | La dernière version corrective de la 1.8. |
+| `production` | La branche `production`. |
+| `main` | La branche `main`. |
+| `sha-<commit>` | Un commit de `main`. Seuls les 10 derniers sont conservés. |
+| `pr-<ID>` | Une PR ouverte depuis une branche du dépôt principal, fusionnée dans sa branche cible. L'image est supprimée à la fermeture de la PR. |
+
+La variable `B3DESK_VERSION` choisit le tag à déployer.
+On peut la renseigner dans le fichier `.env` à la racine du dépôt, en ajoutant ou en modifiant cette ligne :
+
+```ini
+B3DESK_VERSION=1.8.0
 ```
 
-L’option `--build` est nécessaire : le code de l’application est embarqué dans l’image et n’est plus monté depuis le dépôt. Sans reconstruction, un `git pull` ne change rien à ce qui s’exécute réellement dans les conteneurs.
+Docker compose lit ce fichier automatiquement, et git l'ignore.
+
+Les fichiers docker-compose viennent du dépôt git, l'application vient de l'image.
+Choisir le tag qui correspond au code chargé avec git.
+
+On peut vérifier qu'une image a bien été construite par la CI du dépôt :
+
+```bash
+gh attestation verify oci://ghcr.io/numerique-gouv/b3desk:1.8.0 --repo numerique-gouv/b3desk
+```
+
+### Production
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml pull
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up
+```
+
+`B3DESK_VERSION` est obligatoire.
+Les images ne sont jamais construites sur le serveur : si l'image n'existe pas, le lancement échoue.
+
+### Pré-production
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.preprod.yml pull
+docker compose -f docker-compose.yml -f docker-compose.preprod.yml up
+```
+
+`B3DESK_VERSION` vaut `main` par défaut.
+Pour tester une PR, lui donner la valeur `pr-<ID>`.
+
+Une PR ouverte depuis un fork n'a pas d'image.
+Charger son code avec git, comme décrit dans la section sur la version de développement, puis construire l'image sur le serveur :
+
+```bash
+B3DESK_VERSION=pr-<ID> docker compose -f docker-compose.yml -f docker-compose.preprod.yml up --build
+```
+
+L'image construite porte alors le tag `pr-<ID>` sur le serveur, et ne remplace pas l'image `main`.
 
 Le fichier `run_webserver.sh` est lancé par le `Dockerfile` et migre la base de données automatiquement. Ces docker-compose de production et preproduction peuvent donc être utilisés pour une primo-installation, ou sur une instance existante.

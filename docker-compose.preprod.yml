@@ -1,9 +1,11 @@
 services:
   web:
+    image: ghcr.io/numerique-gouv/b3desk:${B3DESK_VERSION:-main}
     env_file:
       - web.env
 
   worker:
+    image: ghcr.io/numerique-gouv/b3desk:${B3DESK_VERSION:-main}
     environment:
       - FLASK_DEBUG=1
     env_file:
