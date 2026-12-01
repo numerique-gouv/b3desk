@@ -30,7 +30,7 @@ docker compose -f docker-compose.node.yml run --rm node
 docker compose -f docker-compose.node.yml run --rm node corepack pnpm run init
 ```
 
-En production, cette étape est faite lors de la construction de l'image par le `Dockerfile`.
+En production, cette étape est faite par la CI, lors de la construction de l'image.
 
 3. Démarrer l'application web, la base de données postgresql et le serveur d'authentification oidc keycloak préconfiguré avec docker-compose et attendre que les 3 soient prêts à accepter des connections (l'application web ne démarre pas correctement tant que les deux autres ne sont pas prêts et redémarre automatiquement jusqu'à ce qu'elle réussisse)
 
