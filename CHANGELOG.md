@@ -9,6 +9,13 @@ contribution](https://github.com/numerique-gouv/b3desk/blob/main/CONTRIBUTING.md
 
 <!-- scriv-insert-here -->
 
+<a id='changelog-1.7.1'></a>
+## v1.7.1 — 2026-12-01
+
+### Ajouté
+
+- Les images de B3Desk sont publiées sur `ghcr.io/numerique-gouv/b3desk` pour chaque version et pour la branche `production` ({pr}`471`, {user}`azmeuk`).
+
 <a id='changelog-1.7.0'></a>
 ## v1.7.0 — 2026-09-09
 
