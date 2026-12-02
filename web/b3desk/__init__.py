@@ -198,33 +198,12 @@ def load_toml_log_config(path: str):
 
 
 def setup_logging(app):
-    """Configure application logging to file or console based on environment."""
+    """Configure application logging from LOG_CONFIG, or to the console."""
     if log_config := app.config.get("LOG_CONFIG"):
         if payload := load_toml_log_config(log_config):
             dictConfig(payload)
         else:
             fileConfig(log_config, disable_existing_loggers=False)
-
-    elif not app.debug and not app.testing:
-        dictConfig(
-            {
-                "version": 1,
-                "disable_existing_loggers": False,
-                "formatters": {
-                    "default": {
-                        "format": "[%(asctime)s] %(levelname)s in %(module)s: %(message)s",
-                    }
-                },
-                "handlers": {
-                    "wsgi": {
-                        "class": "logging.handlers.WatchedFileHandler",
-                        "filename": "/var/log/b3desk.log",
-                        "formatter": "default",
-                    }
-                },
-                "root": {"level": "INFO", "handlers": ["wsgi"]},
-            }
-        )
 
     elif not app.testing:
         dictConfig(
@@ -239,11 +218,14 @@ def setup_logging(app):
                 "handlers": {
                     "console": {
                         "class": "logging.StreamHandler",
-                        "stream": "ext://sys.stdout",
+                        "stream": "ext://sys.stderr",
                         "formatter": "default",
                     }
                 },
-                "root": {"level": "DEBUG", "handlers": ["console"]},
+                "root": {
+                    "level": "DEBUG" if app.debug else "INFO",
+                    "handlers": ["console"],
+                },
             }
         )
 
@@ -485,6 +467,78 @@ def setup_authlib(app):
     oauth.init_app(app)
 
 
+def setup_secure_headers(app):
+    from urllib.parse import urlsplit
+
+    from flask import Response
+    from flask import g
+    from secure import ContentSecurityPolicy
+    from secure import Secure
+    from secure import StrictTransportSecurity
+    from secure import XFrameOptions
+
+    def base_url(url):
+        if url:
+            split_url = urlsplit(url)
+        else:
+            return None
+        return f"{split_url.scheme}://{split_url.netloc}"
+
+    enable_lasuite = app.config["ENABLE_LASUITENUMERIQUE"]
+    matomo_url = base_url(app.config["MATOMO_URL"])
+    bbb_url = base_url(app.config["BIGBLUEBUTTON_ENDPOINT"])
+    satisfaction_poll_url = base_url(app.config["SATISFACTION_POLL_URL"])
+    lasuite_numérique_url = "https://integration.lasuite.numerique.gouv.fr"
+
+    @app.after_request
+    def add_security_headers(response: Response) -> Response:
+        nc_locator = base_url(getattr(g.get("user"), "nc_locator", None))
+
+        csp = (
+            ContentSecurityPolicy()
+            .frame_ancestors("'self'")
+            .default_src("'self'")
+            .script_src("'self'")
+            .frame_src("'self'")
+            .frame_src("https://podeduc.apps.education.fr")
+            .img_src("'self'")
+            # Inline images: CaptchEtat (base64 PNG) and SVGs on the welcome page.
+            .img_src("data:")
+            .connect_src("'self'")
+            .font_src("'self'")
+            .style_src("'self'")
+            # Third-party scripts inject inline styles: La Suite gaufre and the
+            # Nextcloud file picker add <style> elements, CaptchEtat adds style
+            # attributes.
+            .style_src("'unsafe-inline'")
+        )
+
+        if nc_locator:
+            csp.connect_src(nc_locator)
+        if matomo_url:
+            csp.connect_src(matomo_url).script_src(matomo_url).img_src(matomo_url)
+        if satisfaction_poll_url:
+            csp.frame_src(satisfaction_poll_url)
+        if enable_lasuite:
+            (
+                csp.img_src(lasuite_numérique_url)
+                .script_src(lasuite_numérique_url)
+                .connect_src(lasuite_numérique_url)
+                .font_src(lasuite_numérique_url)
+                .style_src(lasuite_numérique_url)
+            )
+        if bbb_url:
+            csp.img_src(bbb_url)
+
+        Secure(
+            csp=csp,
+            hsts=StrictTransportSecurity().max_age(63072000),
+            xfo=XFrameOptions().sameorigin(),
+        ).set_headers(response)
+
+        return response
+
+
 def create_app(test_config=None, authentication=True):
     """Flask application factory - creates and configures the application instance."""
     app = Flask(__name__)
@@ -506,12 +560,10 @@ def create_app(test_config=None, authentication=True):
             setup_authlib(app)
         setup_debug_host_redirect(app)
         setup_user_session(app)
+        setup_secure_headers(app)
     except Exception as exc:  # pragma: no cover
         if sentry_sdk:
             sentry_sdk.capture_exception(exc)
         raise
-
-    # ensure the instance folder exists
-    Path(app.instance_path).mkdir(parents=True, exist_ok=True)
 
     return app

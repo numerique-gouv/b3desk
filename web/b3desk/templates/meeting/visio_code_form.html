@@ -25,7 +25,7 @@
             </div>
         </div>
 
-        <div class="captcha-container" id="captcha-container" style="{% if not should_display_captcha %}display: none;{% endif %}">
+        <div class="captcha-container{% if not should_display_captcha %} fr-hidden{% endif %}" id="captcha-container">
             <div id="captchetat" captchaStyleName="captchaFR" altImage="{% trans %}Recopier le code de sécurité de cette image{% endtrans %}" urlBackend="{{ url_for("captcha.captcha_proxy") }}"></div>
             <label class="fr-label" for="text-input" id="captcha-description"></label>
             <input class="fr-input" type="text" placeholder="{% trans %}SAISIR LE CAPTCHA{% endtrans %}" id="captchaCode" name="captchaCode" maxlength="12"/>
@@ -46,7 +46,7 @@
 </div>
 
 {% block js %}
-    <script src="{{ url_for('static', filename='captchetat/captchetat-js.js')}}"></script>
+    <script src="{{ url_for('static', filename='vendor/captchetat/captchetat-js.js')}}"></script>
     <script
         src="{{ url_for('static', filename='js/visio_code_form.js')}}"
         data-should-display-captcha="{{ should_display_captcha|tojson }}"

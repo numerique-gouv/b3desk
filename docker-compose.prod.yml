@@ -1,8 +1,12 @@
 services:
   web:
+    image: ghcr.io/numerique-gouv/b3desk:${B3DESK_VERSION:?set B3DESK_VERSION to the image tag to deploy}
+    build: !reset null
     env_file:
       - web.env
 
   worker:
+    image: ghcr.io/numerique-gouv/b3desk:${B3DESK_VERSION:?set B3DESK_VERSION to the image tag to deploy}
+    build: !reset null
     env_file:
       - web.env
