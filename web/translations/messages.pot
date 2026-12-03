@@ -1299,7 +1299,7 @@ msgid "Éditer %(group_name)s"
 msgstr ""
 
 #: web/b3desk/templates/admin/group_infos.html:18
-#: web/b3desk/templates/admin/group_infos.html:163
+#: web/b3desk/templates/admin/group_infos.html:161
 #: web/b3desk/templates/admin/group_members.html:12
 #, python-format
 msgid "Gérer les membres de %(group_name)s"
@@ -1356,28 +1356,28 @@ msgstr ""
 msgid "Nombre de membres"
 msgstr ""
 
-#: web/b3desk/templates/admin/group_infos.html:127
+#: web/b3desk/templates/admin/group_infos.html:126
 #: web/b3desk/templates/admin/user_infos.html:64
 msgid "Académie"
 msgstr ""
 
-#: web/b3desk/templates/admin/group_infos.html:137
+#: web/b3desk/templates/admin/group_infos.html:136
 msgid "Nom de domaine"
 msgstr ""
 
-#: web/b3desk/templates/admin/group_infos.html:154
+#: web/b3desk/templates/admin/group_infos.html:152
 msgid "Ce groupe n'a pas d'affiliation automatique"
 msgstr ""
 
-#: web/b3desk/templates/admin/group_infos.html:158
+#: web/b3desk/templates/admin/group_infos.html:156
 msgid "Gérer les académies"
 msgstr ""
 
-#: web/b3desk/templates/admin/group_infos.html:159
+#: web/b3desk/templates/admin/group_infos.html:157
 msgid "Gérer les affiliations automatiques"
 msgstr ""
 
-#: web/b3desk/templates/admin/group_infos.html:164
+#: web/b3desk/templates/admin/group_infos.html:162
 msgid "Gérer l'exclusion d'utilisateurs"
 msgstr ""
 

@@ -120,28 +120,26 @@
                             <div class="fr-table__content">
                                 <table id="selected-user">
                                     <tbody class="">
-                                        <tr class="">
-                                            {% for academic_code in group.academic_codes%}
-                                                <tr class="">
-                                                    <td class="fr-col fr-cell--center">
-                                                        {% trans %}Académie{% endtrans %}
-                                                    </td>
-                                                    <td class="fr-col fr-cell--center">
-                                                        {{ academic_code }} {{ codaca.get(academic_code, "") }}
-                                                    </td>
-                                                </tr>
-                                            {% endfor %}
-                                            {% for mail_domain in group.mail_domains%}
-                                                <tr class="">
-                                                    <td class="fr-col fr-cell--center">
-                                                        {% trans %}Nom de domaine{% endtrans %}
-                                                    </td>
-                                                    <td class="fr-col fr-cell--center">
-                                                        {{ mail_domain }}
-                                                    </td>
-                                                </tr>
-                                            {% endfor %}
-                                        </tr>
+                                        {% for academic_code in group.academic_codes%}
+                                            <tr class="">
+                                                <td class="fr-col fr-cell--center">
+                                                    {% trans %}Académie{% endtrans %}
+                                                </td>
+                                                <td class="fr-col fr-cell--center">
+                                                    {{ academic_code }} {{ codaca.get(academic_code, "") }}
+                                                </td>
+                                            </tr>
+                                        {% endfor %}
+                                        {% for mail_domain in group.mail_domains%}
+                                            <tr class="">
+                                                <td class="fr-col fr-cell--center">
+                                                    {% trans %}Nom de domaine{% endtrans %}
+                                                </td>
+                                                <td class="fr-col fr-cell--center">
+                                                    {{ mail_domain }}
+                                                </td>
+                                            </tr>
+                                        {% endfor %}
                                     </tbody>
                                 </table>
                             </div>
