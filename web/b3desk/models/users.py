@@ -135,7 +135,7 @@ def get_or_create_user(user_info):
             user.last_connection_utc_datetime = utcnow()
             user_changes["last_connection_utc_datetime"] = utcnow()
 
-        if user.meta_data and user.meta_data != meta_data:
+        if (user.meta_data and user.meta_data != meta_data) or not user.meta_data:
             user.meta_data = meta_data
             user_changes["meta_data"] = meta_data
 

@@ -285,3 +285,22 @@ def test_user_update_personnal_infos(
         '\'meta_data\': \'{"academic_domain": "mydomain.test", "academic_code": "004"}\''
         in caplog.text
     )
+
+
+def test_user_without_meta_data_gets_meta_data_on_login(client_app, user):
+    """Test that meta_data is filled when an existing user has none in database."""
+    user.meta_data = None
+    db.session.commit()
+
+    user_info = {
+        "given_name": user.given_name,
+        "family_name": user.family_name,
+        "preferred_username": user.preferred_username,
+        "email": user.email,
+        "FrEduAca": "mydomain.test",
+        "codaca": "004",
+    }
+    get_or_create_user(user_info)
+
+    db.session.refresh(user)
+    assert user.academic_code == "004"
