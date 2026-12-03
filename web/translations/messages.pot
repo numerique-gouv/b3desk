@@ -7,7 +7,7 @@ msgid ""
 "réessayer dans quelques minutes."
 msgstr ""
 
-#: web/b3desk/__init__.py:441
+#: web/b3desk/__init__.py:441 web/b3desk/endpoints/public.py:134
 msgid "Votre session est invalide, merci de vous reconnecter."
 msgstr ""
 
@@ -620,16 +620,16 @@ msgstr ""
 msgid "%(owner_name)s est le nouveau propriétaire de %(meeting_name)s"
 msgstr ""
 
-#: web/b3desk/endpoints/public.py:90 web/b3desk/endpoints/public.py:126
-#: web/b3desk/endpoints/public.py:145
+#: web/b3desk/endpoints/public.py:91 web/b3desk/endpoints/public.py:127
+#: web/b3desk/endpoints/public.py:154
 msgid "La connexion a échoué, merci de réessayer plus tard."
 msgstr ""
 
-#: web/b3desk/endpoints/public.py:118
+#: web/b3desk/endpoints/public.py:119
 msgid "Votre session de connexion a expiré, merci de réessayer."
 msgstr ""
 
-#: web/b3desk/endpoints/public.py:122 web/b3desk/endpoints/public.py:141
+#: web/b3desk/endpoints/public.py:123 web/b3desk/endpoints/public.py:150
 msgid "La connexion a été annulée."
 msgstr ""
 
