@@ -215,6 +215,27 @@ def test_login_rejects_userinfo_with_another_subject(client_app, iam_server, moc
         assert "userinfo" not in session
 
 
+def test_login_with_claims_unable_to_build_a_user(client_app, iam_server, mocker):
+    """Login fails without error page when the claims cannot build a user."""
+    userinfo = oauth.default.userinfo
+
+    def userinfo_without_email(**kwargs):
+        claims = userinfo(**kwargs)
+        del claims["email"]
+        return UserInfo(claims)
+
+    mocker.patch.object(oauth.default, "userinfo", side_effect=userinfo_without_email)
+
+    response, _ = login(client_app, iam_server)
+
+    assert response.location.endswith("/home")
+    response.follow().mustcontain(
+        "Votre session est invalide, merci de vous reconnecter."
+    )
+    with client_app.session_transaction() as session:
+        assert "userinfo" not in session
+
+
 def test_login_when_the_userinfo_endpoint_fails(client_app, iam_server, mocker):
     """Login fails without error page when the userinfo endpoint is unreachable."""
     mocker.patch.object(
