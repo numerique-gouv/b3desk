@@ -27,3 +27,7 @@ function copyInClipboard(selector, textToCopy){
         clickedBtn.style.width = ""
     }, 2000, clickedButton);
 }
+
+document.querySelectorAll("[data-autosubmit]").forEach((element) => {
+    element.addEventListener("change", () => element.form.submit());
+});

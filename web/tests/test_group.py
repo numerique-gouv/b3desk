@@ -1,6 +1,9 @@
+import pytest
 from b3desk.commands import bp
 from b3desk.join import create_bbb_meeting
 from b3desk.models import db
+
+from tests.helpers import form_with_action
 
 
 def test_add_group_members_displays_users(
@@ -234,10 +237,12 @@ def test_welcome_page_displays_file_sharing_icon_according_to_owner_ability_with
     authenticated_user,
 ):
     """Test that welcome page displays file sharing icon according to owner ability with file sharing setting True."""
-    cli_runner.invoke(bp.cli, ["user-to-admin", "alice@domain.tld"])
-    res = client_app.post("/admin/add-group-members/1", {"user_ids": [1]}, status=302)
-    res = client_app.post("/admin/add-group-members/2", {"user_ids": [2]}, status=302)
-    res = client_app.post("/admin/add-group-members/3", {"user_ids": [3]}, status=302)
+    user.admin = True
+    group.members.append(user)
+    group_2.members.append(user_2)
+    group_3.members.append(user_3)
+    group.academic_codes.append("001")
+    db.session.commit()
     assert user.groups[0].name == "Group 1"
     assert user.groups[0].enable_file_sharing
     assert user_2.groups[0].name == "Group 2"
@@ -270,10 +275,11 @@ def test_welcome_page_displays_file_sharing_icon_according_to_owner_ability_with
 ):
     """Test that welcome page displays file sharing icon according to owner ability with file sharing setting False."""
     client_app.app.config["FILE_SHARING"] = False
-    cli_runner.invoke(bp.cli, ["user-to-admin", "alice@domain.tld"])
-    res = client_app.post("/admin/add-group-members/1", {"user_ids": [1]}, status=302)
-    res = client_app.post("/admin/add-group-members/2", {"user_ids": [2]}, status=302)
-    res = client_app.post("/admin/add-group-members/3", {"user_ids": [3]}, status=302)
+    user.admin = True
+    group.members.append(user)
+    group_2.members.append(user_2)
+    group_3.members.append(user_3)
+    group.academic_codes.append("001")
     assert user.groups[0].name == "Group 1"
     assert user.groups[0].enable_file_sharing
     assert user_2.groups[0].name == "Group 2"
@@ -300,6 +306,41 @@ def test_admin_can_add_multiple_users_at_once_in_a_group(
     assert ("success", "3 membres ajoutés au groupe") in res.flashes
     assert "alice@domain.tld became member of group 1 Group 1" in caplog.text
     assert "berenice@domain.tld became member of group 1 Group 1" in caplog.text
+    assert "charlie@domain.tld became member of group 1 Group 1" in caplog.text
+
+
+def test_admin_cannot_add_excluded_user_in_a_group(
+    cli_runner, client_app, user, user_2, group, authenticated_user, caplog
+):
+    """Test admin cannot add a user who is on the group's exclusion list."""
+    cli_runner.invoke(bp.cli, ["user-to-admin", "alice@domain.tld"])
+    group.excluded_users.append(user_2)
+    db.session.commit()
+    res = client_app.post("/admin/add-group-members/1", {"user_ids": [2]}, status=302)
+    assert (
+        "warning",
+        "berenice@domain.tld est sur la liste d'exclusion du groupe et n'a pas été ajouté",
+    ) in res.flashes
+    assert group.members == []
+    assert "berenice@domain.tld became member of group" not in caplog.text
+
+
+def test_admin_adds_allowed_users_and_is_warned_about_excluded_ones(
+    cli_runner, client_app, user, user_2, user_3, group, authenticated_user, caplog
+):
+    """Test admin adds non-excluded users and is warned about excluded ones in the same request."""
+    cli_runner.invoke(bp.cli, ["user-to-admin", "alice@domain.tld"])
+    group.excluded_users.append(user_2)
+    db.session.commit()
+    res = client_app.post(
+        "/admin/add-group-members/1", {"user_ids": [2, 3]}, status=302
+    )
+    assert ("success", "1 membre ajouté au groupe") in res.flashes
+    assert (
+        "warning",
+        "berenice@domain.tld est sur la liste d'exclusion du groupe et n'a pas été ajouté",
+    ) in res.flashes
+    assert group.members == [user_3]
     assert "charlie@domain.tld became member of group 1 Group 1" in caplog.text
 
 
@@ -370,6 +411,9 @@ def test_meeting_with_ai_summary_but_owner_lost_authorisation(
 ):
     """When the owner loses ai-summary authorisation, launching the meeting keeps the stored preference while ai_summary_enabled reflects the loss."""
     cli_runner.invoke(bp.cli, ["user-to-admin", "alice@domain.tld"])
+    group.academic_codes.append("001")
+    group_2.academic_codes.append("001")
+    db.session.commit()
     client_app.post("/admin/add-group-members/1", {"user_ids": [1]}, status=302)
     client_app.post("/admin/add-group-members/2", {"user_ids": [1]}, status=302)
     assert user.can_use_ai_summary is True
@@ -396,6 +440,11 @@ def test_create_bbb_meeting_file_sharing_follows_owner_not_launcher(
 ):
     """In delegation, the BBB room file-sharing flag follows the owner's ability, not the launcher's."""
     cli_runner.invoke(bp.cli, ["user-to-admin", "alice@domain.tld"])
+    # Alice's domain matches Group 2 so automatic_group_affiliation doesn't
+    # remove her from it on the second request below; Group 1 must stay
+    # without a matching domain so she isn't auto-added there too.
+    group_2.academic_codes.append("001")
+    db.session.commit()
     # Owner alice (id 1) in Group 2: file sharing disabled.
     client_app.post("/admin/add-group-members/2", {"user_ids": [1]}, status=302)
     # Launcher berenice (id 2) in Group 1: file sharing enabled.
@@ -410,3 +459,303 @@ def test_create_bbb_meeting_file_sharing_follows_owner_not_launcher(
     )
     create_bbb_meeting(meeting, user_2)
     assert create.call_args.kwargs["file_sharing"] is False
+
+
+def test_automatic_affiliation_with_academic_code(user_2, group):
+    """Test user not in group become member if is from academy list."""
+    group.academic_codes = ["001"]
+    db.session.commit()
+    assert group.members == []
+    user_2.automatic_group_affiliation()
+    assert group.members == [user_2]
+
+
+def test_automatic_affiliation_with_academic_code_and_user_in_excluded_users(
+    user_2, group
+):
+    """Test excluded user does not become member even if is from academy list."""
+    group.academic_codes = ["001"]
+    group.excluded_users.append(user_2)
+    db.session.commit()
+    user_2.automatic_group_affiliation()
+    assert group.members == []
+
+
+def test_automatic_removing_from_group_if_in_excluded_users(user_2, group):
+    """Test user in group is automaticly remove if is excluded."""
+    group.members.append(user_2)
+    group.excluded_users.append(user_2)
+    group.academic_codes.append("001")
+    db.session.commit()
+    assert user_2 in db.session.execute(group.get_all_exclude_users).scalars().all()
+    user_2.automatic_group_affiliation()
+    assert group.members == []
+
+
+def test_automatic_removing_from_group_if_not_in_academic_list(user_2, group):
+    """Test user in group is automaticly remove if is not in academic list excluded."""
+    assert not group.members
+    group.academic_codes.append("001")
+    db.session.commit()
+    user_2.automatic_group_affiliation()
+    assert user_2 in group.members
+    group.academic_codes.remove("001")
+    db.session.commit()
+    user_2.automatic_group_affiliation()
+    assert not group.members
+
+
+def test_automatic_affiliation_with_mail_domain(user_2, group):
+    """Test user not in group become member if is from mail domain list."""
+    group.mail_domains = ["domain.tld"]
+    db.session.commit()
+    assert group.members == []
+    user_2.automatic_group_affiliation()
+    assert group.members == [user_2]
+
+
+def test_automatic_affiliation_with_mail_domain_and_user_in_excluded_users(
+    user_2, group
+):
+    """Test excluded user does not become member even if is from mail domain list."""
+    group.mail_domains = ["domain.tld"]
+    group.excluded_users.append(user_2)
+    db.session.commit()
+    user_2.automatic_group_affiliation()
+    assert group.members == []
+
+
+def test_automatic_removing_from_group_if_in_excluded_users_with_mail_domain(
+    user_2, group
+):
+    """Test user in group is automaticly remove if is excluded."""
+    group.members.append(user_2)
+    group.excluded_users.append(user_2)
+    group.mail_domains.append("domain.tld")
+    db.session.commit()
+    assert user_2 in db.session.execute(group.get_all_exclude_users).scalars().all()
+    user_2.automatic_group_affiliation()
+    assert group.members == []
+
+
+def test_automatic_removing_from_group_if_not_in_mail_domain_list(user_2, group):
+    """Test user in group is automaticly remove if is not in mail domain list."""
+    assert not group.members
+    group.mail_domains.append("domain.tld")
+    db.session.commit()
+    user_2.automatic_group_affiliation()
+    assert user_2 in group.members
+    group.mail_domains.remove("domain.tld")
+    db.session.commit()
+    user_2.automatic_group_affiliation()
+    assert not group.members
+
+
+def test_admin_can_add_domain_in_group(
+    client_app, group, user, authenticated_user, iam_server, mocker
+):
+    """Test admin can add academy in group."""
+    user.admin = True
+    db.session.commit()
+    res = client_app.get("/admin/affiliation/1", status=200)
+    form = res.forms["addAcademy"]
+    form["academy"] = "001"
+    form.submit()
+    assert group.academic_codes == ["001"]
+    # The test identity provider does not send the académie claims.
+    with client_app.session_transaction() as session:
+        userinfo = session["userinfo"]
+    mocker.patch("b3desk.endpoints.public.fetch_userinfo", return_value=userinfo)
+    response = client_app.get("/login", status=302)
+    response = iam_server.test_client.get(response.location)
+    client_app.get(response.headers["Location"], status=302)
+    assert group.members == [user]
+
+
+def test_add_domain_in_group_with_form_error(
+    client_app, group, user, authenticated_user
+):
+    """Test academy form display error message."""
+    user.admin = True
+    db.session.commit()
+    res = client_app.get("/admin/affiliation/1", status=200)
+    form = res.forms["addAcademy"]
+    form["academy"] = ""
+    res = form.submit()
+    assert ("error", "Le formulaire contient des erreurs") in res.flashes
+
+
+def test_add_domain_already_in_group(client_app, group, user, authenticated_user):
+    """Test admin cannot add academy already in group."""
+    user.admin = True
+    group.academic_codes.append("001")
+    db.session.commit()
+    res = client_app.get("/admin/affiliation/1", status=200)
+    form = res.forms["addAcademy"]
+    form["academy"] = "001"
+    res = form.submit()
+    assert (
+        "error",
+        "001 est déjà dans la liste du groupe Group 1",
+    ) in res.flashes
+
+
+def test_admin_can_remove_domain_in_group(client_app, group, user, authenticated_user):
+    """Test admin can remove academy in group."""
+    user.admin = True
+    group.academic_codes.append("001")
+    db.session.commit()
+    assert group.academic_codes == ["001"]
+    res = client_app.get("/admin/affiliation/1", status=200)
+    form_with_action(res, "/admin/remove-academy/1").submit(status=302)
+    assert group.academic_codes == []
+
+
+def test_admin_can_add_mail_domain_in_group(
+    client_app, group, user, authenticated_user, iam_server
+):
+    """Test admin can add mail domain in group."""
+    user.admin = True
+    db.session.commit()
+    res = client_app.get("/admin/affiliation/1", status=200)
+    form = res.forms["addMailDomain"]
+    form["mail_domain"] = "domain.tld"
+    form.submit()
+    assert group.mail_domains == ["domain.tld"]
+    response = client_app.get("/login", status=302)
+    response = iam_server.test_client.get(response.location)
+    client_app.get(response.headers["Location"], status=302)
+    assert group.members == [user]
+
+
+def test_add_mail_domain_in_group_with_form_error(
+    client_app, group, user, authenticated_user
+):
+    """Test mail domain form display error message."""
+    user.admin = True
+    db.session.commit()
+    res = client_app.get("/admin/affiliation/1", status=200)
+    form = res.forms["addMailDomain"]
+    form["mail_domain"] = ""
+    res = form.submit()
+    assert ("error", "Le formulaire contient des erreurs") in res.flashes
+
+
+def test_add_mail_domain_already_in_group(client_app, group, user, authenticated_user):
+    """Test admin cannot add mail domain already in group."""
+    user.admin = True
+    group.mail_domains.append("domain.tld")
+    db.session.commit()
+    res = client_app.get("/admin/affiliation/1", status=200)
+    form = res.forms["addMailDomain"]
+    form["mail_domain"] = "domain.tld"
+    res = form.submit()
+    assert (
+        "error",
+        "domain.tld est déjà dans la liste du groupe Group 1",
+    ) in res.flashes
+
+
+def test_admin_can_remove_mail_domain_in_group(
+    client_app, group, user, authenticated_user
+):
+    """Test admin can remove mail domain in group."""
+    user.admin = True
+    group.mail_domains.append("domain.tld")
+    db.session.commit()
+    assert group.mail_domains == ["domain.tld"]
+    res = client_app.get("/admin/affiliation/1", status=200)
+    form_with_action(res, "/admin/remove-mail-domain/1").submit(status=302)
+    assert group.mail_domains == []
+
+
+def test_admin_can_add_excluded_user_in_group(
+    client_app, group, user, user_2, authenticated_user
+):
+    """Test admin can add excluded in group."""
+    user.admin = True
+    db.session.commit()
+    res = client_app.get("/admin/excluded-users/1", status=200)
+    form = res.forms["addUser"]
+    form["search"] = user_2.email
+    form.submit()
+    assert group.excluded_users == [user_2]
+
+
+def test_add_excluded_user_in_group_with_form_error(
+    client_app, group, user, user_2, authenticated_user
+):
+    """Test excluded user form display error message."""
+    user.admin = True
+    db.session.commit()
+    res = client_app.get("/admin/excluded-users/1", status=200)
+    form = res.forms["addUser"]
+    form["search"] = ""
+    res = form.submit()
+    assert ("error", "Le formulaire contient des erreurs") in res.flashes
+
+
+def test_admin_cannot_add_excluded_user_already_excluded(
+    client_app, group, user, user_2, authenticated_user
+):
+    """Test admin cannot add excluded user already excluded."""
+    user.admin = True
+    group.excluded_users.append(user_2)
+    db.session.commit()
+    res = client_app.get("/admin/excluded-users/1", status=200)
+    form = res.forms["addUser"]
+    form["search"] = user_2.email
+    res = form.submit()
+    assert ("error", "L'utilisateur est déjà dans la liste") in res.flashes
+
+
+def test_admin_remove_excluded_user_in_group(
+    client_app, group, user, user_2, authenticated_user
+):
+    """Test admin can remove excluded user in group."""
+    user.admin = True
+    group.excluded_users.append(user_2)
+    db.session.commit()
+    assert group.excluded_users == [user_2]
+    res = client_app.get("/admin/excluded-users/1", status=200)
+    form_with_action(res, "/admin/excluded-users/1/2").submit(status=302)
+    assert group.excluded_users == []
+
+
+def test_admin_cannot_remove_not_excluded_user_from_excluded_users_list(
+    client_app, group, user, user_2, authenticated_user
+):
+    """Test admin cannot remove not excluded user from excluded users list."""
+    user.admin = True
+    db.session.commit()
+    res = client_app.post("/admin/excluded-users/1/2", status=302)
+    assert ("error", "L'utilisateur n'est pas dans la liste") in res.flashes
+
+
+def test_admin_cannot_exclude_unknown_user(client_app, group, user, authenticated_user):
+    """Test admin is warned when the excluded e-mail matches no user."""
+    user.admin = True
+    db.session.commit()
+    res = client_app.get("/admin/excluded-users/1", status=200)
+    form = res.forms["addUser"]
+    form["search"] = "unknown@domain.tld"
+    res = form.submit(status=302)
+    assert ("error", "L'utilisateur recherché n'existe pas") in res.flashes
+    assert group.excluded_users == []
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "/admin/remove-academy/1",
+        "/admin/remove-mail-domain/1",
+        "/admin/excluded-users/1/2",
+    ],
+)
+def test_removal_routes_refuse_get_requests(
+    client_app, group, user, user_2, authenticated_user, url
+):
+    """Test removal routes only accept POST requests."""
+    user.admin = True
+    db.session.commit()
+    client_app.get(url, status=405)

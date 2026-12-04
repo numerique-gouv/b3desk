@@ -16,8 +16,11 @@
                                     <th class="fr-col--xs fr-cell--center">{% trans %}Prénom{% endtrans %}</th>
                                     <th class="fr-col--xs fr-cell--center">{% trans %}Email{% endtrans %}</th>
                                     <th class="fr-col--xs fr-cell--center">{% trans %}Consulter{% endtrans %}</th>
-                                    {% if group and not add_members %}
+                                    {% if group and not add_members and not excluded_users_mode|default(false) %}
                                         <th class="fr-col fr-cell--center">{% trans %}Supprimer{% endtrans %}</th>
+                                    {% endif %}
+                                    {% if group and not add_members and excluded_users_mode|default(false) %}
+                                        <th class="fr-col fr-cell--center">{% trans %}Retirer{% endtrans %}</th>
                                     {% endif %}
                                 </tr>
                             </thead>
@@ -49,10 +52,17 @@
                                         <td class="fr-col fr-cell--center">
                                             <a href="{{ url_for("admin.user_infos", user=user) }}" rel="noopener" class="fr-btn fr-btn--secondary fr-icon-eye-line" title="{% trans username=user.fullname %}{{ username }} infos{% endtrans %}"></a>
                                         </td>
-                                        {% if group and not add_members %}
+                                        {% if group and not add_members and not excluded_users_mode|default(false) %}
                                             <td class="fr-col--xs fr-cell--center">
                                                 {% call form_tag(confirm_form, method="post", action=url_for("admin.remove_member", group=group, member=user, search=search)) %}
                                                     {{ confirm_form.confirm(label="", id=False, class_="fr-btn fr-btn--secondary fr-fi-delete-line", title=_("Supprimer le membre")) }}
+                                                {% endcall %}
+                                            </td>
+                                        {% endif %}
+                                        {% if group and not add_members and excluded_users_mode|default(false) %}
+                                            <td class="fr-col--xs fr-cell--center">
+                                                {% call form_tag(confirm_form, method="post", action=url_for("admin.remove_excluded_users", group=group, user=user)) %}
+                                                    {{ confirm_form.confirm(label="", id=False, class_="fr-btn fr-btn--secondary fr-icon-flag-line", title=_("Retirer l'utilisateur")) }}
                                                 {% endcall %}
                                             </td>
                                         {% endif %}

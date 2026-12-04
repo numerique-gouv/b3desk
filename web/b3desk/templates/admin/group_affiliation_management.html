@@ -1,0 +1,85 @@
+{% extends 'layout.html' %}
+{% from 'forms.html' import form_tag %}
+
+{% block main %}
+    <nav role="navigation" class="fr-breadcrumb" aria-label="vous êtes ici :">
+        <button class="fr-breadcrumb__button" aria-expanded="false" aria-controls="breadcrumb-1"></button>
+        <div class="fr-collapse" id="breadcrumb-1">
+            <ol class="fr-breadcrumb__list">
+                <li>
+                    <a class="fr-breadcrumb__link" href="{{ url_for('admin.home') }}">{% trans %}Menu Admin{% endtrans %}</a>
+                </li>
+                <li>
+                    <a class="fr-breadcrumb__link" href="{{ url_for('admin.manage_groups') }}">{% trans %}Groupes{% endtrans %}</a>
+                </li>
+                {% if group is none %}
+                    <li>
+                        <a class="fr-breadcrumb__link" href="{{ url_for('admin.create_group') }}">{% trans %}Créer groupe{% endtrans %}</a>
+                    </li>
+                {% else %}
+                    <li>
+                        <a class="fr-breadcrumb__link" href="{{ url_for('admin.group_infos', group=group) }}">{{ group.name }}</a>
+                    </li>
+                    <li>
+                        <a class="fr-breadcrumb__link" href="{{ url_for('admin.affiliation_management', group=group) }}">
+                            {% trans %}Gérer les affiliations automatiques de{% endtrans %} {{ group.name }}
+                        </a>
+                    </li>
+                {% endif %}
+            </ol>
+        </div>
+    </nav>
+
+    {% call form_tag(academy_form, id="addAcademy", action=url_for("admin.affiliation_management", group=group), method="post") %}
+        {{ academy_form.academy() }}
+    {% endcall %}
+    {% if not group.academic_codes %}
+        <p>{% trans %}Aucune académie sélectionnée{% endtrans %}</p>
+    {% else %}
+        <p class="fr-table__detail">
+            {% trans trimmed count=group.academic_codes|length %}
+                {{ count }} académie sélectionnée
+                {% pluralize %}
+                {{ count }} académies sélectionnées
+            {% endtrans %}
+        </p>
+        <ul class="fr-tags-group">
+            {% for academic_code in group.academic_codes %}
+                <li>
+                    {% call form_tag(remove_academy_form, method="post", action=url_for("admin.remove_academy", group=group)) %}
+                        {{ remove_academy_form.academic_code(value=academic_code, id=False) }}
+                        {{ remove_academy_form.confirm(label=academic_code ~ " " ~ codaca.get(academic_code, ""), id=False, class_="fr-tag fr-tag--icon-left fr-icon-close-line", aria_label=_("Retirer {value}").format(value=academic_code)) }}
+                    {% endcall %}
+                </li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+    <br>
+    <h4>{{ mail_domain_form.mail_domain.label.text }}</h4>
+    <p class="fr-hint-text">{{ mail_domain_form.mail_domain.description }}</p>
+    {% call form_tag(mail_domain_form, class="fr-search-bar", id="addMailDomain", action=url_for("admin.affiliation_management", group=group), method="post") %}
+        {{ mail_domain_form.mail_domain() }}
+        {{ mail_domain_form.add_mail_domain(class_="fr-btn", title=_("Ajouter le domaine")) }}
+    {% endcall %}
+    {% if not group.mail_domains %}
+        <p>{% trans %}Aucun domaine de messagerie sélectionné{% endtrans %}</p>
+    {% else %}
+        <p class="fr-table__detail">
+            {% trans trimmed count=group.mail_domains|length %}
+                {{ count }} domaine de messagerie sélectionné
+                {% pluralize %}
+                {{ count }} domaines de messagerie sélectionnés
+            {% endtrans %}
+        </p>
+        <ul class="fr-tags-group">
+            {% for mail_domain in group.mail_domains %}
+                <li>
+                    {% call form_tag(remove_mail_domain_form, method="post", action=url_for("admin.remove_mail_domain", group=group)) %}
+                        {{ remove_mail_domain_form.mail_domain(value=mail_domain, id=False) }}
+                        {{ remove_mail_domain_form.confirm(label=mail_domain, id=False, class_="fr-tag fr-tag--icon-left fr-icon-close-line", aria_label=_("Retirer {value}").format(value=mail_domain)) }}
+                    {% endcall %}
+                </li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+{% endblock %}

@@ -11,15 +11,21 @@ from flask_babel import ngettext
 from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
 
+from b3desk.forms import AcademyForm
 from b3desk.forms import AddGroupMembersForm
 from b3desk.forms import ConfirmForm
 from b3desk.forms import GroupForm
 from b3desk.forms import GroupSearchForm
+from b3desk.forms import MailDomainForm
 from b3desk.forms import MeetingSearchForm
+from b3desk.forms import RemoveAcademyForm
+from b3desk.forms import RemoveMailDomainForm
+from b3desk.forms import UserExclusionForm
 from b3desk.forms import UserSearchForm
 from b3desk.models import db
 from b3desk.models.groups import Group
 from b3desk.models.meetings import Meeting
+from b3desk.models.users import CODACA
 from b3desk.models.users import User
 
 from ..session import admin_needed
@@ -115,6 +121,11 @@ def get_users_by_ids(user_ids):
         return []
     query = db.select(User).where(User.id.in_(ids))
     return db.session.execute(query).scalars().all()
+
+
+def get_excluded_users_paginate(group, per_page):
+    members = group.get_all_exclude_users
+    return db.paginate(members, per_page=per_page)
 
 
 @bp.route("/admin/home")
@@ -230,6 +241,7 @@ def group_infos(group: Group):
     return render_template(
         "admin/group_infos.html",
         group=group,
+        codaca=CODACA,
     )
 
 
@@ -354,8 +366,11 @@ def confirm_delete_group(group: Group):
 
 def add_users_in_group(users, group):
     added_users = []
+    excluded_users = []
     for user in users:
-        if user not in group.members:
+        if user in group.excluded_users:
+            excluded_users.append(user)
+        elif user not in group.members:
             group.members.append(user)
             added_users.append(user)
     db.session.commit()
@@ -371,6 +386,16 @@ def add_users_in_group(users, group):
         ),
         "success",
     )
+    if excluded_users:
+        flash(
+            ngettext(
+                "%(emails)s est sur la liste d'exclusion du groupe et n'a pas été ajouté",
+                "%(emails)s sont sur la liste d'exclusion du groupe et n'ont pas été ajoutés",
+                len(excluded_users),
+                emails=", ".join(user.email for user in excluded_users),
+            ),
+            "warning",
+        )
 
 
 @bp.route("/admin/add-group-members/<group:group>", methods=["GET", "POST"])
@@ -415,3 +440,156 @@ def add_group_members(group: Group):
         select_all=select_all,
         add_members_form=AddGroupMembersForm(),
     )
+
+
+@bp.route("/admin/affiliation/<group:group>", methods=["GET", "POST"])
+@admin_needed
+def affiliation_management(group: Group):
+    """Display and manage group's automatic affiliation."""
+    academy_form = AcademyForm()
+    mail_domain_form = MailDomainForm()
+
+    if "academy" in request.form:
+        if not academy_form.validate():
+            flash(_("Le formulaire contient des erreurs"), "error")
+        else:
+            new_academy = academy_form.academy.data
+            if new_academy in group.academic_codes:
+                flash(
+                    _(
+                        "{new_academy} est déjà dans la liste du groupe {group_name}"
+                    ).format(new_academy=new_academy, group_name=group.name),
+                    "error",
+                )
+            else:
+                group.academic_codes.append(new_academy)
+                db.session.commit()
+                current_app.logger.info(
+                    "%s a été ajouté à la liste du groupe %s %s",
+                    new_academy,
+                    group.id,
+                    group.name,
+                )
+            return redirect(url_for("admin.affiliation_management", group=group))
+
+    elif "mail_domain" in request.form:
+        if not mail_domain_form.validate():
+            flash(_("Le formulaire contient des erreurs"), "error")
+        else:
+            new_mail_domain = mail_domain_form.mail_domain.data
+            if new_mail_domain in group.mail_domains:
+                flash(
+                    _(
+                        "{new_mail_domain} est déjà dans la liste du groupe {group_name}"
+                    ).format(new_mail_domain=new_mail_domain, group_name=group.name),
+                    "error",
+                )
+            else:
+                group.mail_domains.append(new_mail_domain)
+                db.session.commit()
+                current_app.logger.info(
+                    "%s a été ajouté à la liste du groupe %s %s",
+                    new_mail_domain,
+                    group.id,
+                    group.name,
+                )
+            return redirect(url_for("admin.affiliation_management", group=group))
+
+    return render_template(
+        "admin/group_affiliation_management.html",
+        academy_form=academy_form,
+        mail_domain_form=mail_domain_form,
+        remove_academy_form=RemoveAcademyForm(),
+        remove_mail_domain_form=RemoveMailDomainForm(),
+        group=group,
+        codaca=CODACA,
+    )
+
+
+@bp.route("/admin/remove-academy/<group:group>", methods=["POST"])
+@admin_needed
+def remove_academy(group: Group):
+    """Remove academy from group."""
+    academic_code = RemoveAcademyForm().academic_code.data
+    if academic_code in group.academic_codes:
+        group.academic_codes.remove(academic_code)
+        db.session.commit()
+        current_app.logger.info(
+            "%s a été retiré de la liste du groupe %s %s",
+            academic_code,
+            group.id,
+            group.name,
+        )
+    return redirect(url_for("admin.affiliation_management", group=group))
+
+
+@bp.route("/admin/remove-mail-domain/<group:group>", methods=["POST"])
+@admin_needed
+def remove_mail_domain(group: Group):
+    """Remove mail domain from group."""
+    mail_domain = RemoveMailDomainForm().mail_domain.data
+    if mail_domain in group.mail_domains:
+        group.mail_domains.remove(mail_domain)
+        db.session.commit()
+        current_app.logger.info(
+            "%s a été retiré de la liste du groupe %s %s",
+            mail_domain,
+            group.id,
+            group.name,
+        )
+    return redirect(url_for("admin.affiliation_management", group=group))
+
+
+@bp.route("/admin/excluded-users/<group:group>", methods=["GET", "POST"])
+@admin_needed
+def manage_excluded_users(group: Group):
+    """Display and manage the group's exclusion list."""
+    form = UserExclusionForm()
+
+    if form.validate_on_submit():
+        user = User.get_user_by_email(form.search.data.lower())
+        if user is None:
+            flash(_("L'utilisateur recherché n'existe pas"), "error")
+        elif user in group.excluded_users:
+            flash(_("L'utilisateur est déjà dans la liste"), "error")
+        else:
+            group.excluded_users.append(user)
+            db.session.commit()
+            current_app.logger.info(
+                "%s a été ajouté à la liste d'exclusion du groupe %s %s",
+                user.email,
+                group.id,
+                group.name,
+            )
+        return redirect(url_for("admin.manage_excluded_users", group=group))
+
+    if form.is_submitted():
+        flash(_("Le formulaire contient des erreurs"), "error")
+
+    return render_template(
+        "admin/group_excluded_users.html",
+        form=form,
+        group=group,
+        excluded_users_page=get_excluded_users_paginate(group, per_page=PER_PAGE),
+        add_members=False,
+        excluded_users_mode=True,
+        confirm_form=ConfirmForm(),
+    )
+
+
+@bp.route("/admin/excluded-users/<group:group>/<user:user>", methods=["POST"])
+@admin_needed
+def remove_excluded_users(group: Group, user: User):
+    """Remove a user from the group's exclusion list."""
+    if user not in group.excluded_users:
+        flash(_("L'utilisateur n'est pas dans la liste"), "error")
+    else:
+        group.excluded_users.remove(user)
+        db.session.commit()
+        current_app.logger.info(
+            "%s a été retiré de la liste d'exclusion du groupe %s %s",
+            user.email,
+            group.id,
+            group.name,
+        )
+    return redirect(url_for("admin.manage_excluded_users", group=group))

@@ -73,7 +73,9 @@ def _get_authenticated_user():
     except (requests.RequestException, JoseError) as exc:
         current_app.logger.error("Could not fetch the API token userinfo: %s", exc)
         abort(503)
-    return get_or_create_user(userinfo)
+    user = get_or_create_user(userinfo)
+    user.automatic_group_affiliation()
+    return user
 
 
 @bp.route("/api/meetings")
