@@ -278,13 +278,10 @@ def test_user_update_personnal_infos(
     get_or_create_user(user_info)
 
     assert f"{user.email} has changed" in caplog.text
-    assert "'given_name': 'Alice2'" in caplog.text
-    assert "'family_name': 'Cooper2'" in caplog.text
-    assert "'preferred_username': 'alice2'" in caplog.text
-    assert (
-        '\'meta_data\': \'{"academic_domain": "mydomain.test", "academic_code": "004"}\''
-        in caplog.text
-    )
+    for key in ("given_name", "family_name", "preferred_username", "meta_data"):
+        assert key in caplog.text
+    assert "Alice2" not in caplog.text
+    assert "mydomain.test" not in caplog.text
 
 
 def test_user_without_meta_data_gets_meta_data_on_login(client_app, user):

@@ -142,7 +142,9 @@ def get_or_create_user(user_info):
         if user_changes:
             db.session.add(user)
             db.session.commit()
-            current_app.logger.info("%s has changed %s", user.email, user_changes)
+            current_app.logger.info(
+                "%s has changed %s", user.email, ", ".join(user_changes)
+            )
 
     return user
 
