@@ -551,7 +551,9 @@ def test_automatic_removing_from_group_if_not_in_mail_domain_list(user_2, group)
     assert not group.members
 
 
-def test_admin_can_add_domain_in_group(client_app, group, user, authenticated_user):
+def test_admin_can_add_domain_in_group(
+    client_app, group, user, authenticated_user, iam_server, mocker
+):
     """Test admin can add academy in group."""
     user.admin = True
     db.session.commit()
@@ -560,7 +562,13 @@ def test_admin_can_add_domain_in_group(client_app, group, user, authenticated_us
     form["academy"] = "001"
     form.submit()
     assert group.academic_codes == ["001"]
-    client_app.get("/welcome")
+    # The test identity provider does not send the académie claims.
+    with client_app.session_transaction() as session:
+        userinfo = session["userinfo"]
+    mocker.patch("b3desk.endpoints.public.fetch_userinfo", return_value=userinfo)
+    response = client_app.get("/login", status=302)
+    response = iam_server.test_client.get(response.location)
+    client_app.get(response.headers["Location"], status=302)
     assert group.members == [user]
 
 
@@ -604,7 +612,7 @@ def test_admin_can_remove_domain_in_group(client_app, group, user, authenticated
 
 
 def test_admin_can_add_mail_domain_in_group(
-    client_app, group, user, authenticated_user
+    client_app, group, user, authenticated_user, iam_server
 ):
     """Test admin can add mail domain in group."""
     user.admin = True
@@ -614,7 +622,9 @@ def test_admin_can_add_mail_domain_in_group(
     form["mail_domain"] = "domain.tld"
     form.submit()
     assert group.mail_domains == ["domain.tld"]
-    client_app.get("/welcome")
+    response = client_app.get("/login", status=302)
+    response = iam_server.test_client.get(response.location)
+    client_app.get(response.headers["Location"], status=302)
     assert group.members == [user]
 
 

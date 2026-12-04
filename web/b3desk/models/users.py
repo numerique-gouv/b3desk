@@ -144,8 +144,6 @@ def get_or_create_user(user_info):
             db.session.commit()
             current_app.logger.info("%s has changed %s", user.email, user_changes)
 
-    user.automatic_group_affiliation()
-
     return user
 
 

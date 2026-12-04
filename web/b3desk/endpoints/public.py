@@ -19,6 +19,7 @@ from flask_babel import gettext as _
 from joserfc.errors import JoseError
 
 from b3desk.forms import ConfirmForm
+from b3desk.models.users import get_or_create_user
 from b3desk.utils import http_client
 
 from .. import cache
@@ -125,6 +126,14 @@ def organizer_callback():
         current_app.logger.warning("OIDC provider error: %s", exc)
         flash(_("La connexion a échoué, merci de réessayer plus tard."), "error")
         return redirect(url_for("public.home"))
+
+    try:
+        user = get_or_create_user(userinfo)
+    except (KeyError, TypeError) as exc:
+        current_app.logger.error("Could not build a user from the OIDC claims: %s", exc)
+        flash(_("Votre session est invalide, merci de vous reconnecter."), "error")
+        return redirect(url_for("public.home"))
+    user.automatic_group_affiliation()
 
     clear_userinfo()
     store_userinfo(userinfo, token["id_token"])
