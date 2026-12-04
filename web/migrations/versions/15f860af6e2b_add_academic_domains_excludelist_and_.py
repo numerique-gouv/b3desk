@@ -32,8 +32,12 @@ def upgrade():
         sa.PrimaryKeyConstraint("user_id", "group_id"),
     )
     with op.batch_alter_table("group", schema=None) as batch_op:
-        batch_op.add_column(sa.Column("academic_codes", sa.JSON(), nullable=True))
-        batch_op.add_column(sa.Column("mail_domains", sa.JSON(), nullable=True))
+        batch_op.add_column(
+            sa.Column("academic_codes", sa.JSON(), nullable=False, server_default="[]")
+        )
+        batch_op.add_column(
+            sa.Column("mail_domains", sa.JSON(), nullable=False, server_default="[]")
+        )
 
     with op.batch_alter_table("user", schema=None) as batch_op:
         batch_op.add_column(sa.Column("meta_data", sa.JSON(), nullable=True))
